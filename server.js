@@ -2,6 +2,7 @@ const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
 const path = require('path');
+const crypto = require('crypto');
 
 const app = express();
 const server = http.createServer(app);
@@ -47,11 +48,14 @@ function createDeck() {
       deck.push({ id: `${r.name}_${suit}`, suit, name: r.name, short: r.short, val: r.val, stoppaRank: r.stoppaRank });
     }
   }
-  for (let i = deck.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [deck[i], deck[j]] = [deck[j], deck[i]];
+  for (let pass = 0; pass < 3; pass++) {
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = crypto.randomInt(0, i + 1);
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
   }
-  return deck;
+  const cutPoint = crypto.randomInt(5, deck.length - 5);
+  return deck.slice(cutPoint).concat(deck.slice(0, cutPoint));
 }
 
 function evaluatePunto(cards) {
@@ -260,15 +264,27 @@ function startPhase(room) {
     room.players.forEach(p => { p.allCards = new Array(); p.hand = new Array(); });
   }
 
-  room.players.forEach(p => {
-    p.folded = false; p.betInRound = 0; p.actedInBetting = false;
-    if (phase.cardsToDeal > 0) {
-      const dealt = room.deck.splice(0, phase.cardsToDeal);
-      p.hand = dealt; p.allCards.push(...dealt);
-    } else {
-      p.hand = new Array(...p.allCards);
-    }
+    room.players.forEach(p => {
+    p.folded = false; p.betInRound = 0; p.actedInBetting = false; p.hand = new Array();
   });
+
+  if (phase.cardsToDeal > 0) {
+    const totalPlayers = room.players.length;
+    for (let c = 0; c < phase.cardsToDeal; c++) {
+      for (let offset = 1; offset <= totalPlayers; offset++) {
+        const idx = (room.dealerIndex + offset) % totalPlayers;
+        const card = room.deck.shift();
+        if (card) {
+          room.players[idx].hand.push(card);
+          room.players[idx].allCards.push(card);
+        }
+      }
+    }
+  } else {
+    room.players.forEach(p => {
+      p.hand = new Array(...p.allCards);
+    });
+  }
 
   room.phaseLogStart = room.logs.length;
 
