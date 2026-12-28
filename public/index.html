@@ -11,6 +11,7 @@
     .header-bar { width: 96%; max-width: 1120px; display: flex; justify-content: space-between; align-items: center; padding: 10px 0; }
     h1 { margin: 0; font-size: 22px; text-shadow: 0 2px 6px rgba(0,0,0,0.8); }
     .panel { background: rgba(20, 28, 22, 0.88); border: 1px solid rgba(255,255,255,0.16); border-radius: 16px; padding: 18px; width: 96%; max-width: 1120px; margin-bottom: 12px; }
+  #gameScreen.panel { background: transparent; border: none; box-shadow: none; padding: 6px; }
     input, select, button { padding: 8px 12px; border-radius: 8px; border: none; font-size: 14px; margin: 3px; }
     button { background: #ffb300; color: #111; font-weight: 700; cursor: pointer; transition: 0.15s; }
     button:hover { background: #ffca28; transform: translateY(-1px); }
@@ -36,9 +37,9 @@
     }
       .felt-table {
     grid-area: table; width: 100%; height: 100%; min-height: 340px;
-    background: rgba(90, 10, 10, 0.18);
-    border: 2px solid rgba(255, 215, 130, 0.35);
-    box-shadow: inset 0 0 25px rgba(0,0,0,0.35);
+    background: transparent;
+    border: none;
+    box-shadow: none;
     border-radius: 36px; padding: 18px;
     display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
     position: relative;
@@ -97,25 +98,28 @@
     }
     .stoppa-pile { position: relative; width: 112px; height: 162px; margin: 10px auto 4px; display: flex; align-items: center; justify-content: center; }
     .pile-under { position: absolute; width: 90px; height: 148px; border-radius: 8px; background: #efe6cf; border: 1.5px solid #cbb894; box-shadow: 0 4px 10px rgba(0,0,0,0.55); }
-    .flying-card {
-      position: fixed; width: 54px; height: 88px; border-radius: 6px; z-index: 9999; pointer-events: none;
-      background-color: #8e1c1c; background-image: url('/carte/retro.jpg'), url('/carte/Retro.jpg'), url('/carte/retro.png');
-      background-size: cover; background-position: center; border: 1.5px solid #f5e6c8; box-shadow: 0 8px 18px rgba(0,0,0,0.75);
-      transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.75s ease;
-    }
-    .flying-play-card {
-      position: fixed; width: 72px; height: 118px; border-radius: 7px; z-index: 9999; pointer-events: none;
-      background: #fbf5e4; border: 2px solid #ffd54f; box-shadow: 0 10px 22px rgba(0,0,0,0.75);
-      overflow: hidden; transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
-    }
-    .flying-play-card img { width: 100%; height: 100%; object-fit: contain; display: block; }
-    .flying-chip {
-      position: fixed; width: 32px; height: 32px; border-radius: 50%; z-index: 9998; pointer-events: none;
-      background: radial-gradient(circle at 35% 35%, #fff59d 0%, #ffd54f 35%, #ffb300 72%, #b26a00 100%);
-      border: 3px dashed #fff8e1; box-shadow: 0 6px 14px rgba(0,0,0,0.75), inset 0 0 4px rgba(255,255,255,0.65);
-      display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 900; color: #5d3a00;
-      transition: transform 1.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 1.45s ease;
-    }
+      .flying-card {
+    position: fixed; width: 54px; height: 88px; border-radius: 6px; z-index: 9999; pointer-events: none;
+    background-color: #8e1c1c; background-image: url('/carte/retro.jpg'), url('/carte/Retro.jpg'), url('/carte/retro.png');
+    background-size: cover; background-position: center; border: 1.5px solid #f5e6c8; box-shadow: 0 12px 24px rgba(0,0,0,0.65);
+    transition: transform 0.62s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.45s ease-out;
+    will-change: transform, opacity;
+  }
+  .flying-play-card {
+    position: fixed; width: 72px; height: 118px; border-radius: 7px; z-index: 9999; pointer-events: none;
+    background: #fbf5e4; border: 2px solid #ffd54f; box-shadow: 0 14px 28px rgba(0,0,0,0.65);
+    overflow: hidden; transition: transform 0.48s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.35s ease-out;
+    will-change: transform, opacity;
+  }
+  .flying-play-card img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .flying-chip {
+    position: fixed; width: 32px; height: 32px; border-radius: 50%; z-index: 9998; pointer-events: none;
+    background: radial-gradient(circle at 35% 35%, #fff59d 0%, #ffd54f 35%, #ffb300 72%, #b26a00 100%);
+    border: 3px dashed #fff8e1; box-shadow: 0 8px 16px rgba(0,0,0,0.65), inset 0 0 4px rgba(255,255,255,0.65);
+    display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 900; color: #5d3a00;
+    transition: transform 0.72s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.45s ease-out;
+    will-change: transform, opacity;
+  }
     .confetti-piece {
       position: fixed; width: 10px; height: 14px; top: -20px; z-index: 9997; pointer-events: none;
       background: #ffd54f; border-radius: 2px; animation: confettiFall 2.5s linear forwards;
@@ -394,9 +398,13 @@ function renderPotStacks(potAmount) {
           document.body.appendChild(card);
           playSound('card');
 
-          requestAnimationFrame(() => {
-            card.style.transform = `translate(${endX - startX}px, ${endY - startY}px) rotate(${(stepIdx % 2 === 0 ? 10 : -10)}deg)`;
-          });
+          const cardOrder = landedCount[seatId];
+      const spreadX = (cardOrder - 1) * 14 + (Math.random() * 8 - 4);
+      const spreadY = Math.abs(cardOrder - 1) * 3 + (Math.random() * 6 - 3);
+      const angle = (cardOrder - 1) * 11 + (Math.random() * 8 - 4);
+      requestAnimationFrame(() => {
+        card.style.transform = `translate(${endX - startX + spreadX}px, ${endY - startY + spreadY}px) rotate(${angle}deg) scale(1.04)`;
+      });
 
           setTimeout(() => {
             card.remove();
