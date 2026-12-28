@@ -365,7 +365,6 @@ function renderPotStacks(potAmount) {
   if (!container) return;
   container.innerHTML = buildChipStacksHTML(potAmount, 24);
 }
-}
     function animateDealingFromDealer(dealerSeatId, targetSeatIds, cardsPerPlayer, onComplete) {
       const dealerEl = document.getElementById(dealerSeatId);
       if (!dealerEl) { onComplete(); return; }
