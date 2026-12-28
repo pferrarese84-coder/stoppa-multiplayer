@@ -254,6 +254,8 @@
 
     const cardAudio = new Audio('/carta.mp3');
 cardAudio.volume = 0.85;
+const chipAudio = new Audio('/fiches.mp3');
+chipAudio.volume = 0.85;
 
 function playSound(type) {
   if (!audioEnabled) return;
@@ -264,20 +266,15 @@ function playSound(type) {
       sfx.play().catch(() => {});
       return;
     }
+    if (type === 'chip') {
+      const sfx = chipAudio.cloneNode();
+      sfx.volume = 0.85;
+      sfx.play().catch(() => {});
+      return;
+    }
     const ctx = getAudioCtx();
     const now = ctx.currentTime;
-    if (type === 'chip') {
-          const freqs = new Array(2200, 3100);
-          freqs.forEach((freq, idx) => {
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.type = 'sine'; osc.frequency.setValueAtTime(freq, now + idx * 0.03);
-            gain.gain.setValueAtTime(0.14, now + idx * 0.03);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.03 + 0.09);
-            osc.connect(gain); gain.connect(ctx.destination);
-            osc.start(now + idx * 0.03); osc.stop(now + idx * 0.03 + 0.1);
-          });
-        } else if (type === 'win') {
+    if (type === 'win') {
           const notes = new Array(523, 659, 784, 1046);
           notes.forEach((freq, idx) => {
             const osc = ctx.createOscillator();
