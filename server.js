@@ -494,7 +494,15 @@ function handlePlayStoppataCard(room, playerId, cardId) {
       broadcastRoom(room);
       checkBotTurn(room);
       return;
-    } else {
+        } else {
+      const hasMoreTwos = p.hand.some(c => c.stoppaRank === 2);
+      if (hasMoreTwos) {
+        room.turnIndex = pIndex;
+        scheduleHumanTimer(room);
+        broadcastRoom(room);
+        checkBotTurn(room);
+        return;
+      }
       room.mustPlayTwoAfterAces = false;
       room.currentStoppaRank = 2;
       const threeIdx = findNextConsecutiveTurn(room, pIndex, 3);
@@ -538,8 +546,18 @@ function handlePlayStoppataCard(room, playerId, cardId) {
     return;
   }
 
+    if (card.stoppaRank === 2 && p.hand.some(c => c.stoppaRank === 2)) {
+    room.currentStoppaRank = 1;
+    room.turnIndex = pIndex;
+    scheduleHumanTimer(room);
+    broadcastRoom(room);
+    checkBotTurn(room);
+    return;
+  }
+
   const nextRank = card.stoppaRank + 1;
   const nextIdx = findNextConsecutiveTurn(room, pIndex, nextRank);
+
   if (nextIdx !== -1) {
     room.currentStoppaRank = card.stoppaRank;
     room.turnIndex = nextIdx;
@@ -710,7 +728,7 @@ io.on('connection', socket => {
   socket.on('add_bot', () => {
     const room = rooms[socket.roomCode];
     if (!room || room.started || room.players.length >= 4) return;
-    const botNames = ['Don Peppino', 'Zia Concetta', 'Carminuccio', 'Nonna Rosa'];
+    const botNames = ['Don Peppino', 'Gullit', 'Rijkaard', 'Van Basten'];
     const name = botNames[room.players.length % botNames.length] + ' (Bot)';
     room.players.push({
       id: `bot_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
