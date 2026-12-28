@@ -110,7 +110,7 @@ function getRoomStateForPlayer(room, playerId) {
       if (p.id === playerId) {
         visibleHand = p.hand;
       } else if (isShowdown && p.id === room.showdownWinnerId) {
-        visibleHand = (phase && phase.type === 'misera') ? evalInfo.winningCards : p.hand;
+        visibleHand = evalInfo.winningCards;
       }
       const revealInfo = (p.id === playerId) || (isShowdown && p.id === room.showdownWinnerId);
       return {
