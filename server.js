@@ -145,7 +145,7 @@ function clearRoomTimer(room) {
 }
 function scheduleHumanTimer(room, extraDelay = 0) {
   clearRoomTimer(room);
-  const DURATION = 20000;
+  const DURATION = 30000;
 
   if (room.step === 'betting') {
     const current = room.players[room.turnIndex];
