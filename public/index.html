@@ -149,6 +149,26 @@
       text-align: center; padding: 24px; font-size: 20px; font-weight: 800;
     }
   }
+  @media screen and (max-height: 550px) and (orientation: landscape) {
+    .header-bar { padding: 4px 10px; margin-bottom: 2px; }
+    .header-bar h1 { font-size: 16px; margin: 0; }
+    .header-bar button { padding: 4px 8px; font-size: 11px; }
+    #gamePanel.panel { padding: 2px 6px; margin: 0 auto; }
+    .badge { padding: 2px 6px; font-size: 10px; }
+    #lobbyControls button { padding: 4px 8px; font-size: 11px; }
+    .room-arena {
+      margin: 2px auto; gap: 4px;
+      grid-template-columns: 165px 1fr 165px;
+      grid-template-rows: auto minmax(145px, 1fr) auto;
+    }
+    .felt-table { min-height: 145px; padding: 6px; }
+    .seat-box { padding: 4px 8px; border-radius: 8px; font-size: 11px; max-width: 175px; }
+    .seat-south .seat-box { max-width: 96vw; padding: 4px 8px; }
+    .pot-stacks { min-height: 16px; margin-top: 2px; transform: scale(0.75); }
+    .nap-card { width: 52px; height: 80px; border-radius: 5px; }
+    .cards-row { gap: 4px; margin-top: 3px; }
+    button { padding: 5px 10px; font-size: 12px; }
+  }
   </style>
 </head>
 <body>
@@ -160,12 +180,12 @@
 </div>
   <div class="header-bar">
     <h1>🃏 La stoppa <span style="font-size:13px; color:#a5d6a7; font-weight:500;">(a uso nostro)</span></h1>
-    <div>
+        <div>
+      <button class="btn-dark" id="chatToggleBtn" onclick="toggleChat(true)">💬 Chat</button>
       <button class="btn-dark" id="soundBtn" onclick="toggleSound()">🔊 Audio ON</button>
       <button class="btn-dark" onclick="toggleRules(true)">? Regole</button>
     </div>
   </div>
-
   <div class="panel" id="lobbyPanel" style="max-width:520px; text-align:center;">
     <h2>Entra o crea un tavolo (2–4 giocatori)</h2>
     <p style="color:#c8e6c9; font-size:14px;">Carte Napoletane HD • Fino a 4 amici o Bot</p>
@@ -220,18 +240,21 @@
       <div class="seat-wrap seat-south" id="seatSouth"></div>
     </div>
 
-    <div style="margin-top:10px;">
-      <div style="font-size:13px;color:#ffd54f;margin-bottom:4px;font-weight:700;">💬 Chat del tavolo</div>
-      <div class="log-box" id="chatBox" style="height:110px;margin-bottom:6px;">
-        <div style="color:#9e9e9e;font-style:italic;">Scrivi un messaggio agli altri giocatori al tavolo...</div>
-      </div>
-      <div style="display:flex;gap:6px;">
-        <input id="chatInput" placeholder="Scrivi qui e premi Invio..." maxlength="160" style="flex:1;margin:0;" onkeydown="if(event.key==='Enter')sendChat()" />
-        <button class="btn-secondary" onclick="sendChat()" style="margin:0;">Invia</button>
+        <div class="modal-bg" id="chatModal" onclick="if(event.target===this)toggleChat(false)">
+      <div class="modal-card" style="max-width:460px; padding:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <h3 style="margin:0;color:#ffd54f;font-size:16px;">💬 Chat del tavolo</h3>
+          <button class="btn-danger" style="padding:5px 10px;font-size:12px;" onclick="toggleChat(false)">Chiudi</button>
+        </div>
+        <div class="log-box" id="chatBox" style="height:150px;max-height:42vh;margin-bottom:8px;">
+          <div style="color:#9e9e9e;font-style:italic;">Scrivi un messaggio agli altri giocatori al tavolo...</div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <input id="chatInput" placeholder="Scrivi qui e premi Invio..." maxlength="160" style="flex:1;margin:0;" onkeydown="if(event.key==='Enter') sendChat()" />
+          <button class="btn-secondary" onclick="sendChat()" style="margin:0;">Invia</button>
+        </div>
       </div>
     </div>
-  </div>
-
   <div class="modal-bg" id="rulesModal" onclick="if(event.target===this)toggleRules(false)">
     <div class="modal-card">
       <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -307,6 +330,12 @@ function playSound(type) {
     socket.on('error_msg', msg => { document.getElementById('errMsg').innerText = msg; });
 
     function toggleRules(show) { document.getElementById('rulesModal').style.display = show ? 'flex' : 'none'; }
+function toggleChat(show) {
+  const modal = document.getElementById('chatModal');
+  if (modal) modal.style.display = show ? 'flex' : 'none';
+  const btn = document.getElementById('chatToggleBtn');
+  if (show && btn) { btn.style.background = ''; btn.style.color = ''; btn.innerText = '💬 Chat'; }
+}
     function joinRoom() {
       const playerName = document.getElementById('playerName').value.trim() || 'Giocatore';
       const roomCode = document.getElementById('roomCode').value.trim() || 'TAVOLO1';
@@ -789,17 +818,24 @@ function renderPotStacks(potAmount) {
     }
 
     socket.on('chat_message', ({ sender, text, time }) => {
-      const chatBox = document.getElementById('chatBox');
-      if (!chatBox) return;
-      if (chatBox.firstElementChild && chatBox.firstElementChild.style.fontStyle === 'italic') {
-        chatBox.innerHTML = '';
-      }
-      const row = document.createElement('div');
-      row.innerHTML = `<span style="color:#ffd54f; font-weight:bold;">[${time}] ${sender}:</span> ${text.replace(/</g, '&lt;')}`;
-      chatBox.appendChild(row);
-      chatBox.scrollTop = chatBox.scrollHeight;
-      playSound('chip');
-    });
+  const chatBox = document.getElementById('chatBox');
+  if (!chatBox) return;
+  if (chatBox.firstElementChild && chatBox.firstElementChild.style.fontStyle === 'italic') {
+    chatBox.innerHTML = '';
+  }
+  const row = document.createElement('div');
+  row.innerHTML = `<span style="color:#ffd54f; font-weight:bold;">[${time}] ${sender}:</span> ${text.replace(/</g, '&lt;')}`;
+  chatBox.appendChild(row);
+  chatBox.scrollTop = chatBox.scrollHeight;
+  playSound('chip');
+  const modal = document.getElementById('chatModal');
+  const btn = document.getElementById('chatToggleBtn');
+  if (modal && modal.style.display !== 'flex' && btn) {
+    btn.style.background = '#ffb300';
+    btn.style.color = '#111';
+    btn.innerText = '💬 Nuovo msg!';
+  }
+});
   </script>
 </body>
 </html>
