@@ -149,7 +149,7 @@
       text-align: center; padding: 24px; font-size: 20px; font-weight: 800;
     }
   }
-      @media screen and (max-height: 550px) and (orientation: landscape) {
+        @media screen and (max-height: 550px) and (orientation: landscape) {
     .header-bar { padding: 2px 8px; margin-bottom: 0; }
     .header-bar h1 { font-size: 13px; margin: 0; }
     .header-bar button { padding: 3px 7px; font-size: 11px; }
@@ -157,21 +157,27 @@
     .badge { padding: 1px 5px; font-size: 10px; }
     #lobbyControls button { padding: 3px 7px; font-size: 11px; }
     .room-arena {
-      margin: -24px auto 0 !important; gap: 2px;
-      height: calc(100vh - 24px);
-      grid-template-columns: 165px 1fr 165px;
+      margin: -34px auto 0 !important; gap: 0 !important;
+      height: calc(100vh - 8px);
+      grid-template-columns: 155px 1fr 155px;
       grid-template-rows: auto 1fr auto;
       position: relative; z-index: 2; pointer-events: none;
     }
     .room-arena > * { pointer-events: auto; }
-    .felt-table { min-height: 40px !important; padding: 2px 4px !important; }
-    .seat-box { padding: 2px 6px; border-radius: 8px; font-size: 10px; max-width: 170px; line-height: 1.1; }
-    .seat-south .seat-box { max-width: 98vw; padding: 3px 8px; }
+    .felt-table { min-height: 0 !important; padding: 0 4px !important; }
+    #potText { font-size: 15px !important; margin: 0 !important; }
+    #potStacks { display: none !important; }
+    #turnInfo { font-size: 11px !important; margin: 1px 0 !important; }
+    #actionBar { margin-top: 2px !important; gap: 4px !important; }
+    #actionBar button, #actionBar select { padding: 3px 7px !important; font-size: 11px !important; }
+    .seat-box { padding: 2px 6px; border-radius: 8px; font-size: 10px; max-width: 165px; line-height: 1.1; }
+    .seat-south .seat-box { max-width: 98vw; padding: 2px 8px; }
     .pot-stacks { display: none !important; }
-    .seat-north .nap-card, .seat-west .nap-card, .seat-east .nap-card { width: 24px !important; height: 36px !important; border-radius: 4px; }
+    .seat-north .nap-card, .seat-north .card-back,
+    .seat-west .nap-card, .seat-west .card-back,
+    .seat-east .nap-card, .seat-east .card-back { width: 22px !important; height: 34px !important; border-radius: 3px; }
     .seat-south .nap-card { width: 42px !important; height: 64px !important; border-radius: 5px; }
-    .cards-row { gap: 3px; margin-top: 2px; }
-    button { padding: 4px 8px; font-size: 11px; }
+    .cards-row { gap: 3px; margin-top: 1px; }
   }
   </style>
 </head>
