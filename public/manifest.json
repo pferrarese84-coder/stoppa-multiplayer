@@ -3,7 +3,7 @@
   "short_name": "La Stoppa",
   "description": "Gioco di carte tradizionale italiano online tra amici",
   "start_url": "/",
-  "display": "standalone",
+  "display": "fullscreen",
   "orientation": "landscape",
   "background_color": "#5a0a0a",
   "theme_color": "#7f0000",
