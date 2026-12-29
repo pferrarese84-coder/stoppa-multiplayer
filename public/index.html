@@ -4,6 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>La stoppa (a uso nostro)</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/jpeg" href="/icona-app.jpg" />
+  <link rel="apple-touch-icon" href="/icona-app.jpg" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="La Stoppa" />
   <script src="/socket.io/socket.io.js"></script>
   <style>
     * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
@@ -135,9 +140,24 @@
     .log-box { background: rgba(0,0,0,0.25); border-radius: 8px; padding: 10px; max-height: 130px; overflow-y: auto; font-size: 13px; line-height: 1.45; }
     .modal-bg { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.78); z-index: 99; align-items: center; justify-content: center; padding: 16px; }
     .modal-card { background: #143d19; border: 2px solid #ffb300; border-radius: 14px; max-width: 600px; width: 100%; padding: 20px; max-height: 85vh; overflow-y: auto; }
+  #rotateNotice { display: none; }
+  @media screen and (max-width: 900px) and (orientation: portrait) {
+    #rotateNotice {
+      display: flex; position: fixed; inset: 0; z-index: 99999;
+      background: rgba(20, 6, 6, 0.96); color: #ffd54f;
+      flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 24px; font-size: 20px; font-weight: 800;
+    }
+  }
   </style>
 </head>
 <body>
+<div id="rotateNotice">
+  <div style="font-size:48px; margin-bottom:12px;">📱↻</div>
+  <div>Ruota il telefono in orizzontale</div>
+  <div style="font-size:14px; font-weight:400; color:#fff; margin-top:8px;">Il tavolo da gioco è ottimizzato per la visuale panoramica</div>
+  <button class="btn-dark" style="margin-top:18px;" onclick="document.getElementById('rotateNotice').style.setProperty('display','none','important')">Continua comunque in verticale</button>
+</div>
   <div class="header-bar">
     <h1>🃏 La stoppa <span style="font-size:13px; color:#a5d6a7; font-weight:500;">(a uso nostro)</span></h1>
     <div>

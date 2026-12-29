@@ -1,0 +1,18 @@
+{
+  "name": "La Stoppa Multiplayer",
+  "short_name": "La Stoppa",
+  "description": "Gioco di carte tradizionale italiano online tra amici",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#5a0a0a",
+  "theme_color": "#7f0000",
+  "icons": [
+    {
+      "src": "/icona-app.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}
