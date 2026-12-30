@@ -12,7 +12,7 @@
   <script src="/socket.io/socket.io.js"></script>
   <style>
     * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
-      body { margin: 0; background: linear-gradient(rgba(8,6,4,0.12), rgba(5,4,2,0.22)), url('/tavolo-bar.jpg'); background-size: cover; background-position: center; background-attachment: fixed; color: #fff; min-height: 100vh; display: flex; flex-direction: column; align-items: center; overflow-x: hidden; }
+      body { margin: 0; background: linear-gradient(rgba(8,6,4,0.12), rgba(5,4,2,0.22)), url('/tavolo-ceffi.webp'); background-size: cover; background-position: center; background-attachment: fixed; color: #fff; min-height: 100vh; display: flex; flex-direction: column; align-items: center; overflow-x: hidden; }
     .header-bar { width: 96%; max-width: 1120px; display: flex; justify-content: space-between; align-items: center; padding: 10px 0; }
     h1 { margin: 0; font-size: 22px; text-shadow: 0 2px 6px rgba(0,0,0,0.8); }
     .panel { background: rgba(20, 28, 22, 0.88); border: 1px solid rgba(255,255,255,0.16); border-radius: 16px; padding: 18px; width: 96%; max-width: 1120px; margin-bottom: 12px; }
@@ -156,13 +156,35 @@
   }
   .flying-play-card img { width: 100%; height: 100%; object-fit: contain; display: block; }
   .flying-chip {
-    position: fixed; width: 32px; height: 32px; border-radius: 50%; z-index: 9998; pointer-events: none;
-    background: radial-gradient(circle at 35% 35%, #fff59d 0%, #ffd54f 35%, #ffb300 72%, #b26a00 100%);
-    border: 3px dashed #fff8e1; box-shadow: 0 8px 16px rgba(0,0,0,0.65), inset 0 0 4px rgba(255,255,255,0.65);
-    display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 900; color: #5d3a00;
-    transition: transform 0.72s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.45s ease-out;
+    position: fixed; width: 38px; height: 38px; border-radius: 50%; z-index: 9998; pointer-events: none;
+    --chip: #c62828; --chip-dark: #7f0000; --chip-text: #ffffff;
+    background: repeating-conic-gradient(from 8deg, #fff8e1 0deg 15deg, var(--chip) 15deg 45deg);
+    border: 1.5px solid var(--chip-dark);
+    box-shadow: 0 7px 14px rgba(0,0,0,0.6), inset 0 -3px 6px rgba(0,0,0,0.35), inset 0 3px 5px rgba(255,255,255,0.35);
+    display: flex; align-items: center; justify-content: center;
     will-change: transform, opacity;
   }
+  .flying-chip::before {
+    content: ''; position: absolute; inset: 7px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, rgba(255,255,255,0.38), rgba(255,255,255,0) 55%), var(--chip);
+    border: 1.5px dashed rgba(255,248,225,0.9);
+    box-shadow: inset 0 2px 4px rgba(0,0,0,0.35);
+  }
+  .flying-chip span { position: relative; z-index: 1; font-size: 12px; font-weight: 900; color: var(--chip-text); text-shadow: 0 1px 2px rgba(0,0,0,0.65); }
+  .flying-chip.chip-5 { --chip: #c62828; --chip-dark: #7f0000; }
+  .flying-chip.chip-20 { --chip: #1565c0; --chip-dark: #0d2f57; }
+  .flying-chip.chip-50 { --chip: #2e7d32; --chip-dark: #123d16; }
+  .flying-chip.chip-100 { --chip: #263238; --chip-dark: #000000; --chip-text: #ffd54f; }
+  .chip-amount-label {
+    position: fixed; z-index: 9999; pointer-events: none; transform: translate(-50%, -50%);
+    font-size: 17px; font-weight: 900; color: #ffd54f; text-shadow: 0 2px 5px rgba(0,0,0,0.85);
+    will-change: transform, opacity;
+  }
+    .dealer-hand {
+      position: fixed; width: 64px; z-index: 9996; pointer-events: none;
+      transform-origin: 50% 88%; filter: drop-shadow(0 8px 10px rgba(0,0,0,0.55));
+      transition: transform 0.3s ease, opacity 0.35s ease; will-change: transform, opacity;
+    }
     .confetti-piece {
       position: fixed; width: 10px; height: 14px; top: -20px; z-index: 9997; pointer-events: none;
       background: #ffd54f; border-radius: 2px; animation: confettiFall 2.5s linear forwards;
@@ -215,7 +237,9 @@
     .chair-back { display: none; }
     .felt-table { min-height: 0 !important; padding: 0 4px !important; justify-content: center; }
     #potText { font-size: 17px !important; margin: 0 !important; line-height: 1.1; }
-    #potStacks, .pot-stacks { display: none !important; }
+    #potStacks, .pot-stacks { display: flex !important; min-height: 24px; margin-top: 2px; gap: 7px; }
+    .pot-stacks .chip-disc { width: 26px; height: 8px; margin-top: -5px; }
+    body[data-step="stoppata_play"] #potStacks { display: none !important; }
     #turnInfo { font-size: 12px !important; margin: 1px 0 !important; line-height: 1.15; }
     #stoppaInfo { font-size: 11px !important; margin: 0 !important; }
     .action-bar { margin-top: 3px !important; gap: 5px !important; }
@@ -223,6 +247,7 @@
       padding: 6px 12px !important; font-size: 13px !important; min-height: 36px; margin: 0;
     }
     #nextPhaseControls { margin-top: 3px !important; }
+    .dealer-hand { width: 52px; }
     .stoppa-pile { width: 64px; height: 92px; margin: 2px auto 0; }
     .stoppa-pile .nap-card, .pile-under { width: 56px !important; height: 86px !important; border-radius: 5px; }
     #pileLabel { font-size: 10px !important; margin-top: 1px !important; }
@@ -546,7 +571,7 @@ function toggleChat(show) {
     function buildChipStacksHTML(amount, maxChips = 24) {
   if (!amount || amount <= 0) return '';
   const denoms = [
-    { val: 100, bg: 'linear-gradient(135deg, #ffd54f, #f57f17)', border: '#fff8e1' },
+    { val: 100, bg: 'linear-gradient(135deg, #455a64, #102027)', border: '#ffd54f' },
     { val: 50,  bg: 'linear-gradient(135deg, #43a047, #1b5e20)', border: '#c8e6c9' },
     { val: 20,  bg: 'linear-gradient(135deg, #1e88e5, #0d47a1)', border: '#bbdefb' },
     { val: 5,   bg: 'linear-gradient(135deg, #e53935, #b71c1c)', border: '#ffcdd2' }
@@ -585,6 +610,25 @@ function renderPotStacks(potAmount) {
       const startX = dRect.left + dRect.width / 2 - 27;
       const startY = dRect.top + dRect.height / 2 - 44;
 
+      // Mano discreta del mazziere: compare davanti al suo riquadro,
+      // si gira verso chi riceve a ogni lancio e sparisce a fine distribuzione.
+      const dealerCx = dRect.left + dRect.width / 2;
+      const dealerCy = dRect.top + dRect.height / 2;
+      const toCenterX = window.innerWidth / 2 - dealerCx;
+      const toCenterY = window.innerHeight / 2 - dealerCy;
+      const toCenterLen = Math.hypot(toCenterX, toCenterY) || 1;
+      const handX = dealerCx + (toCenterX / toCenterLen) * 44;
+      const handY = dealerCy + (toCenterY / toCenterLen) * 44;
+      const hand = document.createElement('img');
+      hand.src = '/mano-mazziere.png';
+      hand.className = 'dealer-hand';
+      hand.alt = '';
+      hand.style.left = `${handX - 32}px`;
+      hand.style.top = `${handY - 58}px`;
+      hand.style.opacity = '0';
+      document.body.appendChild(hand);
+      requestAnimationFrame(() => { hand.style.opacity = '1'; });
+
       const sequence = new Array();
       for (let round = 0; round < cardsPerPlayer; round++) {
         targetSeatIds.forEach(sid => sequence.push(sid));
@@ -599,6 +643,14 @@ function renderPotStacks(potAmount) {
           const tRect = targetEl.getBoundingClientRect();
           const endX = tRect.left + tRect.width / 2 - 27;
           const endY = tRect.top + tRect.height / 2 - 44;
+
+          // La mano si gira verso il destinatario e fa il colpetto di polso.
+          const throwAngle = Math.atan2((tRect.top + tRect.height / 2) - handY, (tRect.left + tRect.width / 2) - handX) * 180 / Math.PI + 90;
+          hand.animate([
+            { transform: `rotate(${throwAngle - 7}deg) translateY(3px)` },
+            { transform: `rotate(${throwAngle + 5}deg) translateY(-8px)`, offset: 0.45 },
+            { transform: `rotate(${throwAngle}deg) translateY(0)` }
+          ], { duration: 420, easing: 'ease-out', fill: 'forwards' });
 
           const card = document.createElement('div');
           card.className = 'flying-card';
@@ -629,36 +681,70 @@ function renderPotStacks(potAmount) {
         }, stepIdx * 520);
       });
 
-      setTimeout(() => { onComplete(); }, sequence.length * 520 + 800);
+      setTimeout(() => {
+        hand.style.opacity = '0';
+        setTimeout(() => hand.remove(), 380);
+        onComplete();
+      }, sequence.length * 520 + 800);
     }
 
     function animateChipsBetweenElements(fromEl, toEl, amount) {
-      if (!fromEl || !toEl) return;
+      if (!fromEl || !toEl || !amount || amount <= 0) return;
       const fRect = fromEl.getBoundingClientRect();
       const tRect = toEl.getBoundingClientRect();
-      const startX = fRect.left + fRect.width / 2 - 16;
-      const startY = fRect.top + fRect.height / 2 - 16;
-      const endX = tRect.left + tRect.width / 2 - 16;
-      const endY = tRect.top + tRect.height / 2 - 16;
-      const chipCount = amount >= 100 ? 5 : (amount >= 30 ? 4 : 3);
+      const startX = fRect.left + fRect.width / 2 - 19;
+      const startY = fRect.top + fRect.height / 2 - 19;
+      const endX = tRect.left + tRect.width / 2 - 19;
+      const endY = tRect.top + tRect.height / 2 - 19;
 
-      for (let i = 0; i < chipCount; i++) {
+      // Fiches vere: tagli che compongono l'importo (max 8 in volo).
+      const denoms = [100, 50, 20, 5];
+      let rem = Math.round(amount);
+      const chipVals = [];
+      denoms.forEach(v => { while (rem >= v && chipVals.length < 8) { chipVals.push(v); rem -= v; } });
+      if (!chipVals.length) chipVals.push(5);
+
+      chipVals.forEach((val, i) => {
         setTimeout(() => {
           const chip = document.createElement('div');
-          chip.className = 'flying-chip';
-          chip.innerText = '€';
-          chip.style.left = `${startX + (i * 3 - 5)}px`;
-          chip.style.top = `${startY + (i * -4)}px`;
+          chip.className = `flying-chip chip-${val}`;
+          chip.innerHTML = `<span>${val}</span>`;
+          const jitterX = (i % 3 - 1) * 7;
+          const jitterY = -i * 3;
+          chip.style.left = `${startX + jitterX}px`;
+          chip.style.top = `${startY + jitterY}px`;
           document.body.appendChild(chip);
-          playSound('chip');
+          const dx = endX - startX + (Math.random() * 16 - 8);
+          const dy = endY - startY + (Math.random() * 10 - 5);
+          const arc = Math.min(90, Math.max(34, Math.abs(dx) * 0.22));
+          const spin = (Math.random() * 160 - 80) + 180;
+          const anim = chip.animate([
+            { transform: 'translate(0, 0) rotate(0deg) scale(0.85)', opacity: 1 },
+            { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - arc}px) rotate(${spin * 0.55}deg) scale(1.05)`, opacity: 1, offset: 0.55 },
+            { transform: `translate(${dx}px, ${dy}px) rotate(${spin}deg) scale(1)`, opacity: 1, offset: 0.86 },
+            { transform: `translate(${dx}px, ${dy - 7}px) rotate(${spin}deg) scale(1.04)`, opacity: 1, offset: 0.93 },
+            { transform: `translate(${dx}px, ${dy}px) rotate(${spin}deg) scale(0.96)`, opacity: 0.92 }
+          ], { duration: 640, easing: 'cubic-bezier(0.22, 0.8, 0.36, 1)', fill: 'forwards' });
+          anim.onfinish = () => setTimeout(() => chip.remove(), 130);
+        }, i * 75);
+      });
 
-          requestAnimationFrame(() => {
-            chip.style.transform = `translate(${endX - startX}px, ${endY - startY}px) scale(0.95)`;
-            chip.style.opacity = '0.25';
-          });
-          setTimeout(() => { chip.remove(); }, 1480);
-        }, i * 180);
-      }
+      // Suono una sola volta, all'atterraggio; etichetta con l'importo.
+      setTimeout(() => {
+        playSound('chip');
+        const label = document.createElement('div');
+        label.className = 'chip-amount-label';
+        label.innerText = `+${amount}`;
+        label.style.left = `${tRect.left + tRect.width / 2}px`;
+        label.style.top = `${tRect.top + tRect.height / 2 - 26}px`;
+        document.body.appendChild(label);
+        const anim = label.animate([
+          { transform: 'translate(-50%, -50%) scale(0.8)', opacity: 0 },
+          { transform: 'translate(-50%, -85%) scale(1.12)', opacity: 1, offset: 0.3 },
+          { transform: 'translate(-50%, -150%) scale(1)', opacity: 0 }
+        ], { duration: 950, easing: 'ease-out', fill: 'forwards' });
+        anim.onfinish = () => label.remove();
+      }, chipVals.length * 75 + 560);
     }
 
     function animateCardToCenterPile(fromSeatId, cardObj, onLanded) {
@@ -756,7 +842,7 @@ function renderPotStacks(potAmount) {
       state.players.forEach(p => {
         const prevBet = lastPlayerBets[p.id] || 0;
         if (p.betInRound > prevBet) {
-          animateChipsBetweenElements(document.getElementById(seatByPlayerId[p.id]), potStacksEl || potEl, p.betInRound - prevBet);
+          animateChipsBetweenElements(document.getElementById(seatByPlayerId[p.id]), potStacksEl && potStacksEl.offsetParent ? potStacksEl : potEl, p.betInRound - prevBet);
         }
         lastPlayerBets[p.id] = p.betInRound;
       });
@@ -765,7 +851,7 @@ function renderPotStacks(potAmount) {
         const winKey = `${state.currentGiro}_${state.phaseIndex}_${state.lastPotWinnerId}_${state.lastPotWonAmount}`;
         if (winKey !== lastPotWinKey) {
           lastPotWinKey = winKey;
-          animateChipsBetweenElements(potStacksEl || potEl, document.getElementById(seatByPlayerId[state.lastPotWinnerId]), state.lastPotWonAmount);
+          animateChipsBetweenElements(potStacksEl && potStacksEl.offsetParent ? potStacksEl : potEl, document.getElementById(seatByPlayerId[state.lastPotWinnerId]), state.lastPotWonAmount);
         }
       }
 
@@ -870,9 +956,19 @@ function renderPotStacks(potAmount) {
         } else if (p.hand.length > 0 && state.step === 'phase_end') {
           const miniRow = document.createElement('div');
           miniRow.className = 'cards-row';
+          // Carte mostrate orientate verso il centro del tavolo, come calate davanti a ciascun ceffo:
+          // nord capovolte, est/ovest ruotate di lato verso il centro, senza sporgere dal pannello.
+          const shownRotation = s.elId === 'seatNorth' ? 180 : (s.elId === 'seatWest' ? 90 : (s.elId === 'seatEast' ? -90 : 0));
+          // Ovest (Gullit): carte spostate in alto e verso il centro, così non ingombrano la bottiglia di birra dello sfondo.
+          if (s.elId === 'seatWest') miniRow.style.transform = 'translate(16px, -16px)';
           p.hand.forEach(c => {
             const mc = renderNapoletanaCard(c, false, false);
-            mc.style.width = '54px'; mc.style.height = '88px';
+            if (shownRotation === 90 || shownRotation === -90) {
+              mc.style.width = '40px'; mc.style.height = '64px'; mc.style.margin = '13px 7px';
+            } else {
+              mc.style.width = '54px'; mc.style.height = '88px';
+            }
+            if (shownRotation) mc.style.transform = `rotate(${shownRotation}deg)`;
             miniRow.appendChild(mc);
           });
           box.appendChild(miniRow);
