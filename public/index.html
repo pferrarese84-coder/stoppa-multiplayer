@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>La stoppa (a uso nostro)</title>
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" type="image/jpeg" href="/icona-app.jpg" />
@@ -97,15 +97,15 @@
     .card-back {
       width: 28px; height: 46px; border-radius: 4px; display: inline-block; margin: 0 2px;
       background-color: #8e1c1c;
-      background-image: url('/carte/retro.jpg'), url('/carte/Retro.jpg'), url('/carte/retro.png'), repeating-linear-gradient(45deg, #8e1c1c, #8e1c1c 4px, #b72828 4px, #b72828 8px);
-      background-size: cover, cover, cover, auto; background-position: center;
+      background-image: url('/carte-webp/retro.webp'), repeating-linear-gradient(45deg, #8e1c1c, #8e1c1c 4px, #b72828 4px, #b72828 8px);
+      background-size: cover, auto; background-position: center;
       border: 1.5px solid #f5e6c8; box-shadow: 0 2px 4px rgba(0,0,0,0.5);
     }
     .stoppa-pile { position: relative; width: 112px; height: 162px; margin: 10px auto 4px; display: flex; align-items: center; justify-content: center; }
     .pile-under { position: absolute; width: 90px; height: 148px; border-radius: 8px; background: #efe6cf; border: 1.5px solid #cbb894; box-shadow: 0 4px 10px rgba(0,0,0,0.55); }
       .flying-card {
     position: fixed; width: 54px; height: 88px; border-radius: 6px; z-index: 9999; pointer-events: none;
-    background-color: #8e1c1c; background-image: url('/carte/retro.jpg'), url('/carte/Retro.jpg'), url('/carte/retro.png');
+    background-color: #8e1c1c; background-image: url('/carte-webp/retro.webp');
     background-size: cover; background-position: center; border: 1.5px solid #f5e6c8; box-shadow: 0 12px 24px rgba(0,0,0,0.65);
     transition: transform 0.62s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.45s ease-out;
     will-change: transform, opacity;
@@ -150,34 +150,69 @@
     }
   }
         @media screen and (max-height: 550px) and (orientation: landscape) {
-    .header-bar { padding: 2px 8px; margin-bottom: 0; }
-    .header-bar h1 { font-size: 13px; margin: 0; }
-    .header-bar button { padding: 3px 7px; font-size: 11px; }
-    #gamePanel.panel { padding: 0 4px; margin: 0 auto; }
-    .badge { padding: 1px 5px; font-size: 10px; }
-    #lobbyControls button { padding: 3px 7px; font-size: 11px; }
+    html, body { height: 100dvh; }
+    body {
+      min-height: 100dvh; overflow: hidden;
+      padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right);
+      background-attachment: scroll;
+    }
+    .header-bar { width: 100%; padding: 2px 8px; margin-bottom: 0; }
+    .header-bar h1 { font-size: 12px; margin: 0; white-space: nowrap; }
+    .header-bar button { padding: 4px 8px; font-size: 11px; min-height: 28px; margin: 1px; }
+    #lobbyPanel { padding: 10px 14px; margin-bottom: 0; max-height: calc(100dvh - 34px); overflow-y: auto; }
+    #lobbyPanel h2 { font-size: 18px; margin: 4px 0; }
+    #gamePanel.panel { padding: 0 4px; margin: 0 auto; width: 100%; }
+    .game-topbar { flex-wrap: nowrap !important; gap: 4px !important; min-height: 24px; }
+    .badge { padding: 1px 5px; font-size: 10px; white-space: nowrap; }
+    #lobbyControls { display: flex; gap: 4px; }
+    #lobbyControls button { padding: 3px 7px; font-size: 11px; min-height: 26px; margin: 0; white-space: nowrap; }
     .room-arena {
-      margin: -34px auto 0 !important; gap: 0 !important;
-      height: calc(100vh - 8px);
-      grid-template-columns: 155px 1fr 155px;
-      grid-template-rows: auto 1fr auto;
+      margin: 0 auto !important; gap: 4px !important;
+      height: calc(100dvh - 58px);
+      grid-template-columns: clamp(126px, 19vw, 172px) minmax(0, 1fr) clamp(126px, 19vw, 172px);
+      grid-template-rows: auto minmax(0, 1fr) auto;
       position: relative; z-index: 2; pointer-events: none;
     }
-    .room-arena > * { pointer-events: auto; }
-    .felt-table { min-height: 0 !important; padding: 0 4px !important; }
-    #potText { font-size: 15px !important; margin: 0 !important; }
-    #potStacks { display: none !important; }
-    #turnInfo { font-size: 11px !important; margin: 1px 0 !important; }
-    #actionBar { margin-top: 2px !important; gap: 4px !important; }
-    #actionBar button, #actionBar select { padding: 3px 7px !important; font-size: 11px !important; }
-    .seat-box { padding: 2px 6px; border-radius: 8px; font-size: 10px; max-width: 165px; line-height: 1.1; }
-    .seat-south .seat-box { max-width: 98vw; padding: 2px 8px; }
-    .pot-stacks { display: none !important; }
-    .seat-north .nap-card, .seat-north .card-back,
-    .seat-west .nap-card, .seat-west .card-back,
-    .seat-east .nap-card, .seat-east .card-back { width: 22px !important; height: 34px !important; border-radius: 3px; }
-    .seat-south .nap-card { width: 42px !important; height: 64px !important; border-radius: 5px; }
-    .cards-row { gap: 3px; margin-top: 1px; }
+    .room-arena > * { pointer-events: auto; min-height: 0; }
+    .chair-back { display: none; }
+    .felt-table { min-height: 0 !important; padding: 0 4px !important; justify-content: center; }
+    #potText { font-size: 17px !important; margin: 0 !important; line-height: 1.1; }
+    #potStacks, .pot-stacks { display: none !important; }
+    #turnInfo { font-size: 12px !important; margin: 1px 0 !important; line-height: 1.15; }
+    #stoppaInfo { font-size: 11px !important; margin: 0 !important; }
+    .action-bar { margin-top: 3px !important; gap: 5px !important; }
+    .action-bar button, .action-bar select, #nextPhaseControls button {
+      padding: 6px 12px !important; font-size: 13px !important; min-height: 36px; margin: 0;
+    }
+    #nextPhaseControls { margin-top: 3px !important; }
+    .stoppa-pile { width: 64px; height: 92px; margin: 2px auto 0; }
+    .stoppa-pile .nap-card, .pile-under { width: 56px !important; height: 86px !important; border-radius: 5px; }
+    #pileLabel { font-size: 10px !important; margin-top: 1px !important; }
+    body[data-step="stoppata_play"] #potText { display: none; }
+    .seat-box { padding: 4px 6px; border-radius: 9px; font-size: 11px; max-width: 100%; line-height: 1.15; }
+    .seat-box > div { margin-top: 2px !important; font-size: 11px !important; }
+    .seat-north .seat-box { max-width: 240px; }
+    .seat-south .seat-box {
+      max-width: min(98vw, 880px); padding: 4px 8px;
+      display: flex; flex-wrap: wrap; justify-content: center; align-items: center;
+      column-gap: 12px; row-gap: 2px;
+    }
+    .seat-south .seat-box > div { margin-top: 0 !important; }
+    .seat-south .cards-row { flex-basis: 100%; order: 10; gap: 4px; margin-top: 2px; flex-wrap: nowrap; }
+    .seat-north .nap-card, .seat-west .nap-card, .seat-east .nap-card {
+      width: 26px !important; height: 40px !important; border-radius: 3px;
+    }
+    .seat-north .card-back, .seat-west .card-back, .seat-east .card-back {
+      width: 20px !important; height: 31px !important; border-radius: 3px; margin: 0 1px;
+    }
+    .seat-south .nap-card {
+      width: min(52px, calc((100vw - 64px) / 10)) !important;
+      height: min(79px, calc((100vw - 64px) / 10 * 1.52)) !important;
+      border-radius: 5px; flex: 0 0 auto;
+    }
+    .cards-row { gap: 3px; margin-top: 2px; }
+    .modal-card { max-height: 92dvh; padding: 14px; }
+    .log-box { max-height: 34dvh; }
   }
   </style>
 </head>
@@ -218,7 +253,7 @@
   </div>
 
   <div class="panel" id="gamePanel" style="display:none;">
-    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:center;">
+    <div class="game-topbar" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:center;">
       <div>
         <span class="badge" id="roomBadge"></span>
         <span class="badge" id="giroBadge"></span>
@@ -237,7 +272,7 @@
       <div class="seat-wrap seat-west" id="seatWest"></div>
 
       <div class="felt-table" id="feltTable">
-        <div style="font-size:21px;font-weight:900;color:#ffd54f;text-shadow:0 2px 6px rgba(0,0,0,0.75);">
+        <div id="potText" style="font-size:21px;font-weight:900;color:#ffd54f;text-shadow:0 2px 6px rgba(0,0,0,0.75);">
           💰 Piatto: <span id="potAmount" class="pot-pulse">0</span> fiches
         </div>
         <div class="pot-stacks" id="potStacks"></div>
@@ -245,7 +280,7 @@
         <div id="stoppaInfo" style="margin-top:4px;font-size:13px;color:#ffe082;font-weight:700;"></div>
         <div class="stoppa-pile" id="stoppaPile" style="display:none;"></div>
         <div id="pileLabel" style="font-size:12px;color:#fff9c4;margin-top:4px;font-weight:700;"></div>
-        <div id="actionControls" style="margin-top:10px;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;"></div>
+        <div id="actionControls" class="action-bar" style="margin-top:10px;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;"></div>
         <div id="nextPhaseControls" style="margin-top:10px;"></div>
       </div>
 
@@ -430,15 +465,31 @@ function toggleChat(show) {
 
     function getCardImageUrl(c) {
       const wordMap = { '1': 'Asso', '2': 'Due', '3': 'Tre', '4': 'Quattro', '5': 'Cinque', '6': 'Sei', '7': 'Sette', '8': 'Otto', '9': 'Nove', '10': 'Dieci' };
-      return `/carte/${wordMap[c.short]}_di_${c.suit.toLowerCase()}.jpg`;
+      return `/carte-webp/${wordMap[c.short]}_di_${c.suit.toLowerCase()}.webp`;
     }
 
+    // Precarica e decodifica le carte WebP mentre si è nella lobby,
+    // così l'animazione di distribuzione non deve attendere le immagini.
+    function preloadCardImages() {
+      const words = ['Asso', 'Due', 'Tre', 'Quattro', 'Cinque', 'Sei', 'Sette', 'Otto', 'Nove', 'Dieci'];
+      const suits = ['denari', 'coppe', 'spade', 'bastoni'];
+      const urls = ['/carte-webp/retro.webp'];
+      words.forEach(w => suits.forEach(suit => urls.push(`/carte-webp/${w}_di_${suit}.webp`)));
+      urls.forEach(url => {
+        const img = new Image();
+        img.src = url;
+        if (img.decode) img.decode().catch(() => {});
+      });
+    }
+    if ('requestIdleCallback' in window) requestIdleCallback(preloadCardImages, { timeout: 2000 });
+    else setTimeout(preloadCardImages, 300);
+
     function renderNapoletanaCard(c, clickable, dimmed) {
-      const jpgUrl = getCardImageUrl(c);
-      const pngUrl = jpgUrl.replace('.jpg', '.png');
+      const webpUrl = getCardImageUrl(c);
+      const jpgUrl = webpUrl.replace('/carte-webp/', '/carte/').replace('.webp', '.jpg');
       const el = document.createElement('div');
       el.className = `nap-card ${dimmed ? 'disabled' : ''} ${clickable ? 'playable' : ''}`;
-      el.innerHTML = `<img src="${jpgUrl}" alt="${c.name} di ${c.suit}" onerror="if(!this.dataset.triedPng){this.dataset.triedPng='1';this.src='${pngUrl}';}" />`;
+      el.innerHTML = `<img src="${webpUrl}" alt="${c.name} di ${c.suit}" decoding="async" onerror="if(!this.dataset.triedJpg){this.dataset.triedJpg='1';this.src='${jpgUrl}';}" />`;
       return el;
     }
 
@@ -605,6 +656,8 @@ function renderPotStacks(potAmount) {
       }
     }
     socket.on('state_update', state => {
+      document.body.dataset.step = state.step || '';
+      document.body.dataset.phaseType = (state.phase && state.phase.type) || '';
       waitingForBotReplacement = !!state.waitingForBotReplacement;
       hasJoinedTable = waitingForBotReplacement || state.players.some(p => p.id === myId);
       const logs = state.phaseLogs || new Array();
