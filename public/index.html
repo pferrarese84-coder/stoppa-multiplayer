@@ -285,6 +285,8 @@
     .flying-chip span { font-size: 9px; }
     .pot-chip { width: 26px; height: 26px; font-size: 9px; border-width: 2px; }
     #potStacks { min-height: 28px !important; }
+    .stoppa-pile { width: 56px !important; height: 86px !important; margin: 2px auto !important; }
+    .pile-under, .stoppa-pile .nap-card { width: 44px !important; height: 67px !important; }
     .seat-south .nap-card { width: min(44px, calc((100vw - 64px) / 10)) !important; height: min(67px, calc((100vw - 64px) / 10 * 1.52)) !important; }
     .felt-table { overflow: hidden; }
 
@@ -313,6 +315,7 @@
   <div class="header-bar">
     <h1>🃏 La stoppa <span style="font-size:13px; color:#a5d6a7; font-weight:500;">(a uso nostro)</span></h1>
         <div>
+      <button class="btn-dark" id="fsBtn" title="Schermo intero">⛶</button>
       <button class="btn-dark" id="chatToggleBtn" onclick="toggleChat(true)">💬 Chat</button>
       <button class="btn-dark" id="soundBtn" onclick="toggleSound()">🔊 Audio ON</button>
       <button class="btn-dark" onclick="toggleRules(true)">? Regole</button>
@@ -1164,6 +1167,27 @@ function renderPotStacks(potAmount) {
     btn.innerText = '💬 Nuovo msg!';
   }
 });
-  </script>
+      /* Schermo sempre acceso mentre si è al tavolo (Wake Lock, come Scopone) */
+    let wakeLock = null;
+    async function keepScreenAwake() {
+      if (!('wakeLock' in navigator) || document.hidden) return;
+      if (wakeLock && !wakeLock.released) return;
+      try { wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; }); } catch (e) {}
+    }
+    document.addEventListener('pointerdown', keepScreenAwake);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) keepScreenAwake(); });
+    /* Schermo intero (come Scopone): solo dopo un tocco */
+    function goFullscreen() {
+      const el = document.documentElement;
+      if (document.fullscreenElement) return;
+      const req = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (req) { try { const r = req.call(el); if (r && r.catch) r.catch(() => {}); } catch (e) {} }
+      if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+    }
+    document.getElementById('fsBtn').onclick = () => {
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else goFullscreen();
+    };
+</script>
 </body>
 </html>
