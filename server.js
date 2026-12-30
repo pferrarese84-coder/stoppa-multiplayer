@@ -40,6 +40,7 @@ const PHASES = [
 ];
 
 const rooms = {};
+const SINGLE_TABLE_CODE = 'TAVOLO1';
 
 function createDeck() {
   const deck = new Array();
@@ -98,6 +99,7 @@ function getRoomStateForPlayer(room, playerId) {
     tableCards: room.tableCards, currentStoppaRank: room.currentStoppaRank,
     mustPlayTwoAfterAces: room.mustPlayTwoAfterAces,
     showdownWinnerId: room.showdownWinnerId,
+    waitingForBotReplacement: !!(room.waitingHumans && room.waitingHumans[playerId]),
     lastPotWinnerId: room.lastPotWinnerId || null,
     lastPotWonAmount: room.lastPotWonAmount || 0,
     stoppaWinnerId: room.stoppaWinnerId || null,
@@ -114,7 +116,7 @@ function getRoomStateForPlayer(room, playerId) {
       }
       const revealInfo = (p.id === playerId) || (isShowdown && p.id === room.showdownWinnerId);
       return {
-        id: p.id, name: p.name, isBot: p.isBot, fiches: p.fiches,
+        id: p.id, name: p.name, isBot: p.isBot, connected: p.connected !== false, fiches: p.fiches,
         folded: p.folded, betInRound: p.betInRound, cardCount: p.hand.length,
         hand: visibleHand,
         puntoInfo: revealInfo ? evalInfo : null,
@@ -125,7 +127,27 @@ function getRoomStateForPlayer(room, playerId) {
 }
 
 function broadcastRoom(room) {
-  room.players.forEach(p => { if (!p.isBot) io.to(p.id).emit('state_update', getRoomStateForPlayer(room, p.id)); });
+  room.players.forEach(p => { if (!p.isBot && p.connected !== false) io.to(p.id).emit('state_update', getRoomStateForPlayer(room, p.id)); });
+  // Chi è arrivato per sostituire un Bot vede il tavolo (con le carte degli
+  // altri coperte) finché non sceglie quale posto prendere.
+  Object.keys(room.waitingHumans || {}).forEach(socketId => {
+    io.to(socketId).emit('state_update', getRoomStateForPlayer(room, socketId));
+  });
+}
+
+function emitPotCollected(room, winner, amount) {
+  if (!winner || amount <= 0) return;
+  const phase = PHASES[room.phaseIndex] || null;
+  room.players.forEach(p => {
+    if (!p.isBot && p.connected !== false) {
+      io.to(p.id).emit('pot_collected', {
+        playerId: winner.id,
+        playerName: winner.name,
+        amount,
+        phaseId: phase ? phase.id : null
+      });
+    }
+  });
 }
 
 function addLog(room, msg) {
@@ -152,7 +174,7 @@ function scheduleHumanTimer(room, extraDelay = 0) {
     if (!current || current.isBot || current.folded) return;
     room.turnDeadline = Date.now() + extraDelay + DURATION;
     room.turnTimer = setTimeout(() => {
-      if (room.step === 'betting' && room.players[room.turnIndex]?.id === current.id) {
+      if (room.step === 'betting' && !current.isBot && room.players[room.turnIndex]?.id === current.id) {
         handleBetAction(room, current.id, 'fold');
       }
     }, extraDelay + DURATION);
@@ -161,12 +183,16 @@ function scheduleHumanTimer(room, extraDelay = 0) {
     if (!current || current.isBot) return;
     room.turnDeadline = Date.now() + extraDelay + DURATION;
     room.turnTimer = setTimeout(() => {
-      if (room.step === 'stoppata_play' && room.players[room.turnIndex]?.id === current.id) {
+      if (room.step === 'stoppata_play' && !current.isBot && room.players[room.turnIndex]?.id === current.id) {
         let validCard = null;
-        if (room.mustPlayTwoAfterAces) {
-          validCard = current.hand.find(c => c.stoppaRank === 1 || c.stoppaRank === 2);
-        } else if (room.currentStoppaRank === 0) {
+        if (room.currentStoppaRank === 0) {
           validCard = new Array(...current.hand).sort((a, b) => a.stoppaRank - b.stoppaRank)[0];
+        } else if (room.currentStoppaRank === 1) {
+          // Dopo un Asso si può calare un altro Asso oppure il 2.
+          validCard = current.hand.find(c => c.stoppaRank === 1) || current.hand.find(c => c.stoppaRank === 2);
+        } else if (room.currentStoppaRank === 2) {
+          // Dopo un 2 si può calare un altro 2 oppure il 3.
+          validCard = current.hand.find(c => c.stoppaRank === 2) || current.hand.find(c => c.stoppaRank === 3);
         } else {
           validCard = current.hand.find(c => c.stoppaRank === room.currentStoppaRank + 1);
         }
@@ -245,6 +271,12 @@ function checkSpecialStoppataHands(room) {
     room.step = room.currentGiro >= room.totalGiri ? 'match_end' : 'giro_end';
     clearRoomTimer(room);
     broadcastRoom(room);
+    specialClaimants.forEach(c => {
+      const totalWon = payments
+        .filter(pay => pay.toId === c.player.id)
+        .reduce((sum, pay) => sum + pay.amount, 0);
+      emitPotCollected(room, c.player, totalWon);
+    });
     return true;
   }
 
@@ -333,6 +365,7 @@ function advanceBettingTurn(room) {
     room.step = 'phase_end';
     clearRoomTimer(room);
     broadcastRoom(room);
+    emitPotCollected(room, winner, wonAmount);
     return;
   }
   const allMatched = active.every(p => p.actedInBetting && (p.betInRound === room.currentBet || p.fiches === 0 || p.betInRound >= room.maxBet));
@@ -376,6 +409,21 @@ function resolvePuntoShowdown(room) {
   room.step = 'phase_end';
   clearRoomTimer(room);
   broadcastRoom(room);
+  emitPotCollected(room, bestPlayer, wonAmount);
+
+  // Gli applausi partono esclusivamente al Punto Grosso, quando il
+  // punteggio mostrato allo showdown è pari o superiore a 53.
+  if (phase && phase.id === 'puntogrosso' && bestEval.score >= 53) {
+    room.players.forEach(p => {
+      if (!p.isBot && p.connected !== false) {
+        io.to(p.id).emit('applause', {
+          playerId: bestPlayer.id,
+          playerName: bestPlayer.name,
+          score: bestEval.score
+        });
+      }
+    });
+  }
 }
 
 function handleBetAction(room, playerId, action, targetTotalAmount = 0) {
@@ -411,11 +459,11 @@ function handleBetAction(room, playerId, action, targetTotalAmount = 0) {
   }
   advanceBettingTurn(room);
 }
-function findNextConsecutiveTurn(room, fromPlayerIndex, targetRank) {
+function findNextStoppataTurn(room, fromPlayerIndex, targetRanks) {
   const total = room.players.length;
   for (let offset = 0; offset < total; offset++) {
     const idx = (fromPlayerIndex + offset) % total;
-    if (room.players[idx].hand.some(c => c.stoppaRank === targetRank)) return idx;
+    if (room.players[idx].hand.some(c => targetRanks.includes(c.stoppaRank))) return idx;
   }
   return -1;
 }
@@ -445,11 +493,13 @@ function handlePlayStoppataCard(room, playerId, cardId) {
   if (cardIdx === -1) return;
   const card = p.hand[cardIdx];
 
-  if (room.mustPlayTwoAfterAces) {
-    if (card.stoppaRank !== 1 && card.stoppaRank !== 2) return;
-  } else if (room.currentStoppaRank !== 0 && card.stoppaRank !== room.currentStoppaRank + 1) {
-    return;
-  }
+  // Scala +1, con una sola eccezione: dopo un Asso si può calare un altro
+  // Asso oppure il 2; dopo un 2 si può calare un altro 2 oppure il 3.
+  const validRanks = room.currentStoppaRank === 0 ? null
+    : room.currentStoppaRank === 1 ? [1, 2]
+    : room.currentStoppaRank === 2 ? [2, 3]
+    : [room.currentStoppaRank + 1];
+  if (validRanks && !validRanks.includes(card.stoppaRank)) return;
 
   p.hand.splice(cardIdx, 1);
   room.tableCards.push({ playerId: p.id, playerName: p.name, card });
@@ -464,76 +514,8 @@ function handlePlayStoppataCard(room, playerId, cardId) {
     room.step = room.currentGiro >= room.totalGiri ? 'match_end' : 'giro_end';
     clearRoomTimer(room);
     broadcastRoom(room);
+    emitPotCollected(room, p, totalWon);
     return;
-  }
-
-  if (room.mustPlayTwoAfterAces) {
-    if (card.stoppaRank === 1) {
-      const hasMoreAces = p.hand.some(c => c.stoppaRank === 1);
-      if (hasMoreAces) {
-        room.turnIndex = pIndex;
-        scheduleHumanTimer(room);
-        broadcastRoom(room);
-        checkBotTurn(room);
-        return;
-      }
-      room.mustPlayTwoAfterAces = false;
-      room.currentStoppaRank = 1;
-      const twoIdx = findNextConsecutiveTurn(room, pIndex, 2);
-      if (twoIdx !== -1) {
-        room.turnIndex = twoIdx;
-        scheduleHumanTimer(room);
-        broadcastRoom(room);
-        checkBotTurn(room);
-        return;
-      }
-      room.currentStoppaRank = 0;
-      room.turnIndex = pIndex;
-      addLog(room, `${p.name} chiude la scala sugli Assi (nessun 2 al tavolo) e riparte a mano libera!`);
-      scheduleHumanTimer(room);
-      broadcastRoom(room);
-      checkBotTurn(room);
-      return;
-        } else {
-      const hasMoreTwos = p.hand.some(c => c.stoppaRank === 2);
-      if (hasMoreTwos) {
-        room.turnIndex = pIndex;
-        scheduleHumanTimer(room);
-        broadcastRoom(room);
-        checkBotTurn(room);
-        return;
-      }
-      room.mustPlayTwoAfterAces = false;
-      room.currentStoppaRank = 2;
-      const threeIdx = findNextConsecutiveTurn(room, pIndex, 3);
-      if (threeIdx !== -1) {
-        room.turnIndex = threeIdx;
-        scheduleHumanTimer(room);
-        broadcastRoom(room);
-        checkBotTurn(room);
-        return;
-      }
-      room.currentStoppaRank = 0;
-      room.turnIndex = pIndex;
-      addLog(room, `${p.name} chiude la scala sul 2 (nessun 3 al tavolo) e riparte a mano libera!`);
-      scheduleHumanTimer(room);
-      broadcastRoom(room);
-      checkBotTurn(room);
-      return;
-    }
-  }
-
-  if (room.currentStoppaRank === 0 && card.stoppaRank === 1) {
-    const hasMoreAces = p.hand.some(c => c.stoppaRank === 1);
-    const hasTwoInHand = p.hand.some(c => c.stoppaRank === 2);
-    if (hasMoreAces && hasTwoInHand) {
-      room.mustPlayTwoAfterAces = true;
-      room.turnIndex = pIndex;
-      scheduleHumanTimer(room);
-      broadcastRoom(room);
-      checkBotTurn(room);
-      return;
-    }
   }
 
   if (card.stoppaRank === 10) {
@@ -546,17 +528,14 @@ function handlePlayStoppataCard(room, playerId, cardId) {
     return;
   }
 
-    if (card.stoppaRank === 2 && p.hand.some(c => c.stoppaRank === 2)) {
-    room.currentStoppaRank = 1;
-    room.turnIndex = pIndex;
-    scheduleHumanTimer(room);
-    broadcastRoom(room);
-    checkBotTurn(room);
-    return;
-  }
+  // Il turno resta a chi ha appena calato se ha la carta successiva
+  // (o un altro Asso/2), altrimenti passa al primo giocatore in ordine
+  // che può continuare la scala.
+  const nextRanks = card.stoppaRank === 1 ? [1, 2]
+    : card.stoppaRank === 2 ? [2, 3]
+    : [card.stoppaRank + 1];
+  const nextIdx = findNextStoppataTurn(room, pIndex, nextRanks);
 
-  const nextRank = card.stoppaRank + 1;
-  const nextIdx = findNextConsecutiveTurn(room, pIndex, nextRank);
 
   if (nextIdx !== -1) {
     room.currentStoppaRank = card.stoppaRank;
@@ -567,25 +546,35 @@ function handlePlayStoppataCard(room, playerId, cardId) {
   } else {
     room.currentStoppaRank = 0;
     room.turnIndex = pIndex;
-    addLog(room, `${p.name} chiude la scala sul ${card.name} (nessun ${nextRank} al tavolo) e riparte a mano libera!`);
+    addLog(room, `${p.name} chiude la scala sul ${card.name} (nessuna carta valida al tavolo) e riparte a mano libera!`);
     scheduleHumanTimer(room);
     broadcastRoom(room);
     checkBotTurn(room);
   }
 }
 
-function getMaxKnownOpponentScore(room, botId) {
-  let maxKnown = 0;
-  room.players.forEach(other => {
-    if (other.id !== botId && !other.folded) {
-      const known = room.knownCardsByPlayer?.[other.id] || new Array();
-      if (known.length > 0) {
-        const ev = evaluatePunto(known);
-        if (ev.score > maxKnown) maxKnown = ev.score;
-      }
-    }
+// Posizione "di mano": il primo dopo il mazziere è 0, il mazziere è ultimo.
+// A parità di punteggio vince chi è prima di mano (vedi resolvePuntoShowdown).
+function getHandOrderIndex(room, playerId) {
+  const total = room.players.length;
+  const idx = room.players.findIndex(p => p.id === playerId);
+  if (idx === -1) return total;
+  return (idx - room.dealerIndex - 1 + total) % total;
+}
+
+// Al Punto Grosso un avversario che ha già mostrato nelle Miserie un
+// punteggio superiore batte il Bot; se il punteggio mostrato è uguale,
+// lo batte comunque quando è prima di mano rispetto al Bot.
+function hasKnownOpponentBeatingBot(room, bot, ownScore) {
+  const botOrder = getHandOrderIndex(room, bot.id);
+  return room.players.some(other => {
+    if (other.id === bot.id || other.folded) return false;
+    const known = room.knownCardsByPlayer?.[other.id] || new Array();
+    if (known.length === 0) return false;
+    const knownScore = evaluatePunto(known).score;
+    if (knownScore > ownScore) return true;
+    return knownScore === ownScore && getHandOrderIndex(room, other.id) < botOrder;
   });
-  return maxKnown;
 }
 
 function chooseBotBetAction(room, bot) {
@@ -637,8 +626,7 @@ function chooseBotBetAction(room, bot) {
       : { action: 'fold', amount: 0 };
   }
 
-  const knownMax = getMaxKnownOpponentScore(room, bot.id);
-  if (knownMax > ev.score) {
+  if (hasKnownOpponentBeatingBot(room, bot, ev.score)) {
     return toCall === 0 ? { action: 'check_call', amount: 0 } : { action: 'fold', amount: 0 };
   }
   if (ev.score >= 49) {
@@ -672,17 +660,19 @@ function checkBotTurn(room, extraDelay = 0) {
 
   const delay = (room.step === 'stoppata_play' ? 2400 : 3500) + extraDelay;
   setTimeout(() => {
-    if (!room.started || room.players[room.turnIndex]?.id !== current.id) return;
+    if (!room.started || !current.isBot || room.players[room.turnIndex]?.id !== current.id) return;
     if (room.step === 'betting') {
       const decision = chooseBotBetAction(room, current);
       handleBetAction(room, current.id, decision.action, decision.amount);
     } else if (room.step === 'stoppata_play') {
       let chosen = null;
-      if (room.mustPlayTwoAfterAces) {
-        chosen = current.hand.find(c => c.stoppaRank === 1) || current.hand.find(c => c.stoppaRank === 2);
-      } else if (room.currentStoppaRank === 0) {
+      if (room.currentStoppaRank === 0) {
         const sorted = new Array(...current.hand).sort((a, b) => a.stoppaRank - b.stoppaRank);
         chosen = sorted[0];
+      } else if (room.currentStoppaRank === 1) {
+        chosen = current.hand.find(c => c.stoppaRank === 1) || current.hand.find(c => c.stoppaRank === 2);
+      } else if (room.currentStoppaRank === 2) {
+        chosen = current.hand.find(c => c.stoppaRank === 2) || current.hand.find(c => c.stoppaRank === 3);
       } else {
         chosen = current.hand.find(c => c.stoppaRank === room.currentStoppaRank + 1);
       }
@@ -692,8 +682,11 @@ function checkBotTurn(room, extraDelay = 0) {
 }
 
 io.on('connection', socket => {
-  socket.on('join_room', ({ roomCode, playerName, modeKey }) => {
-    const code = (roomCode || 'TAVOLO1').trim().toUpperCase();
+  socket.on('join_room', (payload) => {
+    // Tavolo unico: eventuali codici inviati da vecchie versioni vengono ignorati.
+    const { playerName, modeKey, replaceBot } = payload || {};
+    const cleanName = String(playerName || 'Giocatore').trim().slice(0, 16) || 'Giocatore';
+    const code = SINGLE_TABLE_CODE;
     const chosenMode = GAME_MODES[modeKey] ? modeKey : '4';
     const modeCfg = GAME_MODES[chosenMode];
 
@@ -709,30 +702,45 @@ io.on('connection', socket => {
         showdownWinnerId: null, lastPotWinnerId: null, lastPotWonAmount: 0,
         stoppaWinnerId: null, stoppaPayments: new Array(),
         deck: new Array(), knownCardsByPlayer: {},
-        logs: new Array(), phaseLogStart: 0, players: new Array()
+        logs: new Array(), phaseLogStart: 0, players: new Array(), waitingHumans: {}
       };
     }
     const room = rooms[code];
+    if (!room.waitingHumans) room.waitingHumans = {};
+    if (room.players.some(p => p.id === socket.id) || room.waitingHumans[socket.id]) return;
+
+    const hasBot = room.players.some(p => p.isBot);
+    const wantsBotSeat = replaceBot === true || room.started || room.players.length >= 4;
+    if (hasBot && wantsBotSeat) {
+      socket.join(code);
+      socket.roomCode = code;
+      room.waitingHumans[socket.id] = { name: cleanName };
+      addLog(room, `${cleanName} è arrivato e può prendere il posto di un Bot.`);
+      broadcastRoom(room);
+      return;
+    }
+    if (room.started) { socket.emit('error_msg', 'Partita già iniziata e nessun Bot da sostituire.'); return; }
     if (room.players.length >= 4) { socket.emit('error_msg', 'Tavolo al completo (max 4 giocatori).'); return; }
     socket.join(code);
     socket.roomCode = code;
     room.players.push({
-      id: socket.id, name: (playerName || 'Giocatore').trim().slice(0, 16),
-      isBot: false, fiches: room.startingFiches, folded: false,
+      id: socket.id, name: cleanName,
+      isBot: false, connected: true, fiches: room.startingFiches, folded: false,
       betInRound: 0, actedInBetting: false, hand: new Array(), allCards: new Array()
     });
-    addLog(room, `${playerName || 'Giocatore'} è entrato al tavolo.`);
+    addLog(room, `${cleanName} è entrato al tavolo.`);
     broadcastRoom(room);
   });
 
   socket.on('add_bot', () => {
     const room = rooms[socket.roomCode];
     if (!room || room.started || room.players.length >= 4) return;
+    if (!room.players.some(p => p.id === socket.id && !p.isBot && p.connected !== false)) return;
     const botNames = ['Don Peppino', 'Gullit', 'Rijkaard', 'Van Basten'];
     const name = botNames[room.players.length % botNames.length] + ' (Bot)';
     room.players.push({
       id: `bot_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      name, isBot: true, personality: ['cautious', 'balanced', 'aggressive'][room.players.length % 3], fiches: room.startingFiches, folded: false,
+      name, isBot: true, connected: true, personality: ['cautious', 'balanced', 'aggressive'][room.players.length % 3], fiches: room.startingFiches, folded: false,
       betInRound: 0, actedInBetting: false, hand: new Array(), allCards: new Array()
     });
     addLog(room, `${name} si è seduto al tavolo.`);
@@ -742,6 +750,7 @@ io.on('connection', socket => {
   socket.on('start_game', () => {
     const room = rooms[socket.roomCode];
     if (!room || room.players.length < 2) return;
+    if (!room.players.some(p => p.id === socket.id && !p.isBot && p.connected !== false)) return;
     room.started = true; room.currentGiro = 1; room.phaseIndex = 0;
     room.dealerIndex = 0; room.logs = new Array(); room.phaseLogStart = 0;
     room.players.forEach(p => { p.fiches = room.startingFiches; });
@@ -763,6 +772,7 @@ io.on('connection', socket => {
   socket.on('next_phase', () => {
     const room = rooms[socket.roomCode];
     if (!room) return;
+    if (!room.players.some(p => p.id === socket.id && !p.isBot && p.connected !== false)) return;
     clearRoomTimer(room);
     if (room.step === 'phase_end') {
       room.phaseIndex++;
@@ -787,6 +797,7 @@ io.on('connection', socket => {
   socket.on('change_mode', ({ modeKey }) => {
     const room = rooms[socket.roomCode];
     if (!room) return;
+    if (!room.players.some(p => p.id === socket.id && !p.isBot && p.connected !== false)) return;
     clearRoomTimer(room);
     const chosenMode = GAME_MODES[modeKey] ? modeKey : room.modeKey;
     const modeCfg = GAME_MODES[chosenMode];
@@ -816,6 +827,82 @@ io.on('connection', socket => {
     broadcastRoom(room);
   });
 
+  socket.on('replace_with_bot', (payload) => {
+    const room = rooms[socket.roomCode];
+    if (!room || !room.started) return;
+    const requester = room.players.find(p => p.id === socket.id);
+    if (!requester || requester.isBot || requester.connected === false) return;
+    const playerId = payload && typeof payload.playerId === 'string' ? payload.playerId : null;
+    const targetIndex = room.players.findIndex(p => p.id === playerId);
+    if (targetIndex === -1) return;
+    const target = room.players[targetIndex];
+    if (target.isBot || target.connected !== false) return;
+
+    const originalName = target.name;
+    target.isBot = true;
+    target.connected = true;
+    target.personality = ['cautious', 'balanced', 'aggressive'][targetIndex % 3];
+    if (!/\(Bot\)$/i.test(target.name)) target.name = `${target.name} (Bot)`;
+    addLog(room, `🤖 ${originalName} è stato sostituito da un Bot: la partita continua con le sue carte e le sue fiches.`);
+
+    if (room.turnIndex === targetIndex) {
+      clearRoomTimer(room);
+      broadcastRoom(room);
+      checkBotTurn(room);
+    } else {
+      broadcastRoom(room);
+    }
+  });
+
+  socket.on('replace_bot_with_human', (payload) => {
+    const room = rooms[socket.roomCode];
+    if (!room || !room.waitingHumans || !room.waitingHumans[socket.id]) return;
+    if (room.players.some(p => p.id === socket.id)) return;
+    const playerId = payload && typeof payload.playerId === 'string' ? payload.playerId : null;
+    const targetIndex = room.players.findIndex(p => p.id === playerId);
+    if (targetIndex === -1) return;
+    const target = room.players[targetIndex];
+    if (!target.isBot) return;
+
+    const oldId = target.id;
+    const oldName = target.name;
+    const humanName = room.waitingHumans[socket.id].name;
+
+    // Il posto resta lo stesso: carte, fiches, puntata, stato di passaggio,
+    // turno e ruolo di mazziere non vengono toccati.
+    target.id = socket.id;
+    target.name = humanName;
+    target.isBot = false;
+    target.connected = true;
+    delete target.personality;
+    delete room.waitingHumans[socket.id];
+
+    // Aggiorna i riferimenti interni al vecchio id del Bot, così animazioni,
+    // carte già mostrate e pagamenti restano collegati allo stesso posto.
+    if (room.knownCardsByPlayer && room.knownCardsByPlayer[oldId]) {
+      room.knownCardsByPlayer[socket.id] = room.knownCardsByPlayer[oldId];
+      delete room.knownCardsByPlayer[oldId];
+    }
+    if (room.showdownWinnerId === oldId) room.showdownWinnerId = socket.id;
+    if (room.lastPotWinnerId === oldId) room.lastPotWinnerId = socket.id;
+    if (room.stoppaWinnerId === oldId) room.stoppaWinnerId = socket.id;
+    (room.stoppaPayments || []).forEach(pay => {
+      if (pay.fromId === oldId) pay.fromId = socket.id;
+      if (pay.toId === oldId) pay.toId = socket.id;
+    });
+    (room.tableCards || []).forEach(entry => {
+      if (entry.playerId === oldId) entry.playerId = socket.id;
+    });
+
+    addLog(room, `🙋 ${humanName} ha preso il posto di ${oldName}: continua con le sue carte e le sue fiches.`);
+
+    if (room.turnIndex === targetIndex && (room.step === 'betting' || room.step === 'stoppata_play')) {
+      clearRoomTimer(room);
+      scheduleHumanTimer(room);
+    }
+    broadcastRoom(room);
+  });
+
   socket.on('chat_message', ({ text }) => {
     const room = rooms[socket.roomCode];
     if (!room) return;
@@ -830,20 +917,40 @@ io.on('connection', socket => {
   socket.on('disconnect', () => {
     const room = rooms[socket.roomCode];
     if (!room) return;
+    if (room.waitingHumans && room.waitingHumans[socket.id]) {
+      delete room.waitingHumans[socket.id];
+      broadcastRoom(room);
+      return;
+    }
     const idx = room.players.findIndex(p => p.id === socket.id);
-    if (idx !== -1) {
-      const removed = room.players[idx];
-      room.players.splice(idx, 1);
-      addLog(room, `${removed.name} ha lasciato il tavolo.`);
-      if (room.players.filter(p => !p.isBot).length === 0) {
+    if (idx === -1) return;
+    const player = room.players[idx];
+
+    // A partita iniziata il posto resta occupato: carte, fiches, turno e
+    // mazziere vengono conservati finché un umano rimasto non decide di
+    // sostituire il giocatore disconnesso con un Bot.
+    if (room.started && !player.isBot) {
+      player.connected = false;
+      addLog(room, `${player.name} si è disconnesso. Un giocatore rimasto può sostituirlo con un Bot per continuare la partita.`);
+      if (room.players.filter(p => !p.isBot && p.connected !== false).length === 0 && Object.keys(room.waitingHumans || {}).length === 0) {
         clearRoomTimer(room);
         delete rooms[room.code];
         return;
       }
-      if (room.dealerIndex >= room.players.length) room.dealerIndex = 0;
-      if (room.turnIndex >= room.players.length) room.turnIndex = 0;
       broadcastRoom(room);
+      return;
     }
+
+    room.players.splice(idx, 1);
+    addLog(room, `${player.name} ha lasciato il tavolo.`);
+    if (room.players.filter(p => !p.isBot && p.connected !== false).length === 0 && Object.keys(room.waitingHumans || {}).length === 0) {
+      clearRoomTimer(room);
+      delete rooms[room.code];
+      return;
+    }
+    if (room.dealerIndex >= room.players.length) room.dealerIndex = 0;
+    if (room.turnIndex >= room.players.length) room.turnIndex = 0;
+    broadcastRoom(room);
   });
 });
 
