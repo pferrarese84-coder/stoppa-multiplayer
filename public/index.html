@@ -483,6 +483,15 @@ function playSound(type) {
       if (!document.hidden && !socket.connected) socket.connect();
     });
     window.addEventListener('pageshow', () => { if (!socket.connected) socket.connect(); });
+    socket.on('show_home', () => {
+      // Partita interrotta perché restavano solo Bot: si riparte dalla home,
+      // con la scelta della modalità. Niente rientro automatico nel vecchio tavolo.
+      joinedPayload = null; hasJoinedTable = false;
+      try { localStorage.removeItem(RESUME_STORAGE_KEY); } catch (e) {}
+      document.getElementById('gamePanel').style.display = 'none';
+      document.getElementById('lobbyPanel').style.display = 'block';
+      document.getElementById('abandonBtn').style.display = 'none';
+    });
     socket.on('error_msg', msg => {
       document.getElementById('errMsg').innerText = msg;
       if (!hasJoinedTable) {
@@ -551,7 +560,7 @@ function toggleChat(show) {
     try {
       const savedResume = JSON.parse(localStorage.getItem(RESUME_STORAGE_KEY) || 'null');
       if (savedResume && savedResume.playerName && Date.now() - savedResume.ts < 2 * 60 * 60 * 1000) {
-        joinedPayload = { playerName: savedResume.playerName, modeKey: savedResume.modeKey || '4', replaceBot: savedResume.replaceBot === true };
+        joinedPayload = { playerName: savedResume.playerName, modeKey: savedResume.modeKey || '4', replaceBot: savedResume.replaceBot === true, autoResume: true };
         document.getElementById('lobbyPanel').style.display = 'none';
         document.getElementById('gamePanel').style.display = 'block';
         if (socket.connected) socket.emit('join_room', joinedPayload);

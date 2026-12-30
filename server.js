@@ -693,10 +693,28 @@ function scheduleRoomCleanup(room) {
   if (room.cleanupTimer.unref) room.cleanupTimer.unref();
 }
 
+// Se restano solo Bot (umani usciti con Esci o sostituiti), la partita si
+// interrompe e il tavolo si azzera: il primo umano riparte dalla home.
+function interruptIfOnlyBots(room) {
+  if (!room.started) return false;
+  if (room.players.some(p => !p.isBot && p.connected !== false)) return false;
+  if (!room.players.some(p => p.isBot)) return false;
+  clearRoomTimer(room);
+  room.started = false; room.step = 'lobby';
+  room.players = []; room.waitingHumans = {};
+  room.pot = 0; room.currentBet = 0; room.currentGiro = 1; room.phaseIndex = 0;
+  room.turnIndex = 0; room.dealerIndex = 0; room.tableCards = [];
+  room.logs = []; room.phaseLogStart = 0;
+  room.awaitingFirstHuman = true;
+  scheduleRoomCleanup(room);
+  broadcastRoom(room);
+  return true;
+}
+
 io.on('connection', socket => {
   socket.on('join_room', (payload) => {
     // Tavolo unico: eventuali codici inviati da vecchie versioni vengono ignorati.
-    const { playerName, modeKey, replaceBot } = payload || {};
+    const { playerName, modeKey, replaceBot, autoResume } = payload || {};
     const cleanName = String(playerName || 'Giocatore').trim().slice(0, 16) || 'Giocatore';
     const code = SINGLE_TABLE_CODE;
     const chosenMode = GAME_MODES[modeKey] ? modeKey : '4';
@@ -718,6 +736,13 @@ io.on('connection', socket => {
       };
     }
     const room = rooms[code];
+    if (room.awaitingFirstHuman && autoResume === true) { socket.emit('show_home'); return; }
+    if (room.awaitingFirstHuman) room.awaitingFirstHuman = false;
+    // Tavolo vuoto in lobby: il primo umano sceglie la modalità dalla home.
+    if (!room.started && room.players.length === 0) {
+      room.modeKey = chosenMode; room.totalGiri = modeCfg.totalGiri;
+      room.startingFiches = modeCfg.startingFiches; room.maxBet = modeCfg.maxBet;
+    }
     if (room.cleanupTimer) { clearTimeout(room.cleanupTimer); room.cleanupTimer = null; }
     if (!room.waitingHumans) room.waitingHumans = {};
     if (room.players.some(p => p.id === socket.id) || room.waitingHumans[socket.id]) return;
@@ -953,6 +978,7 @@ io.on('connection', socket => {
     }
     socket.leave(room.code);
     socket.roomCode = null;
+    if (interruptIfOnlyBots(room)) return;
     if (room.players.filter(p => !p.isBot && p.connected !== false).length === 0) scheduleRoomCleanup(room);
     broadcastRoom(room);
   });
