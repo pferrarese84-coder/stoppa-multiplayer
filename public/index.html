@@ -197,11 +197,10 @@
     </div>
   </div>
   <div class="panel" id="lobbyPanel" style="max-width:520px; text-align:center;">
-    <h2>Entra o crea un tavolo (2–4 giocatori)</h2>
+    <h2>Entra al tavolo (2–4 giocatori)</h2>
     <p style="color:#c8e6c9; font-size:14px;">Carte Napoletane HD • Fino a 4 amici o Bot</p>
     <div style="margin:10px 0;">
       <input id="playerName" placeholder="Il tuo nome" value="Giocatore" />
-      <input id="roomCode" placeholder="Codice stanza" value="TAVOLO1" style="text-transform:uppercase; width:130px;" />
     </div>
     <div style="margin:10px 0;">
       <label for="modeSelect">Modalità: </label>
@@ -211,7 +210,10 @@
         <option value="12">12 Giri (5.000 fiches • Max 500)</option>
       </select>
     </div>
-    <button onclick="joinRoom()" style="padding:10px 22px; font-size:16px;">Entra al Tavolo</button>
+    <button id="joinBtn" onclick="joinRoom()" style="padding:10px 22px; font-size:16px;">Entra al Tavolo</button>
+    <div style="margin-top:8px;">
+      <button id="replaceBotBtn" class="btn-secondary" onclick="joinRoom(true)" style="padding:9px 18px; font-size:15px;">🙋 Prendi il posto di un Bot</button>
+    </div>
     <p id="errMsg" style="color:#ff8a80;"></p>
   </div>
 
@@ -224,6 +226,7 @@
         <span class="badge" id="maxBetBadge"></span>
       </div>
       <div id="lobbyControls">
+        <button id="shareBtn" class="btn-secondary" onclick="shareGame()" style="display:none;">📲 Condividi su WhatsApp</button>
         <button class="btn-secondary" onclick="addBot()">+ Aggiungi Bot</button>
         <button onclick="startGame()">Avvia Partita</button>
       </div>
@@ -276,13 +279,15 @@
         <li><strong>Inviti del Mazziere (M):</strong> solo il Mazziere paga l'invito: <strong>20 fiches</strong> su ciascuna delle 4 Miserie, <strong>120 fiches</strong> sul Punto Grosso (10 carte), <strong>0 fiches</strong> sulla Stoppata Finale.</li>
         <li><strong>Valore carte per il Punto (somma max 3 carte dello stesso seme):</strong> 7 = 21, 6 = 18, Asso = 16, 5 = 15, 4 = 14, 3 = 13, 2 = 12, Figure = 10 (massimo assoluto: <strong>55 punti</strong>). Nelle prime 3 Miserie il vincitore mostra solo le carte del seme vincente.</li>
         <li><strong>Dichiarazioni Speciali (prima della Stoppata):</strong> se un giocatore ha <strong>Pezzente</strong> (senza figure) o <strong>Stoppa di mano</strong> (4 Re), la Stoppata salta e gli altri gli pagano <strong>50 fiches</strong> (1-a-1). Se qualcuno ha <strong>3 Due</strong> (priorità assoluta), la Stoppata salta e nessuno paga nulla.</li>
-        <li><strong>Stoppata Finale (10 carte):</strong> scala consecutiva <strong>+1 senza vincolo di seme</strong>. Chi cala il Re o una carta senza +1 al tavolo riparte a mano libera; il mazzetto resta impilato. Chi finisce le 10 carte <strong>fa STOPPA!</strong> e incassa <strong>10 fiches a coppia</strong> rimasta (<strong>50 fiches</strong> con 10 carte).</li>
+        <li><strong>Stoppata Finale (10 carte):</strong> scala consecutiva <strong>+1 senza vincolo di seme</strong>. Solo per Assi e Due c’è una scelta: dopo un Asso si può calare un altro Asso oppure il 2, dopo un 2 si può calare un altro 2 oppure il 3. Chi cala il Re o una carta senza +1 al tavolo riparte a mano libera; il mazzetto resta impilato. Chi finisce le 10 carte <strong>fa STOPPA!</strong> e incassa <strong>10 fiches a coppia</strong> rimasta (<strong>50 fiches</strong> con 10 carte).</li>
       </ul>
     </div>
   </div>
   <script>
     const socket = io();
     let myId = null;
+    let waitingForBotReplacement = false;
+    let hasJoinedTable = false;
     let audioEnabled = true;
     let lastLogText = '';
     let lastPotVal = 0;
@@ -311,6 +316,8 @@ const chipAudio = new Audio('/fiches.mp3');
 chipAudio.volume = 0.85;
 const winAudio = new Audio('/applausi.mp3');
 winAudio.volume = 0.85;
+const potAudio = new Audio('/incassa.mp3');
+potAudio.volume = 0.85;
 
 function playSound(type) {
   if (!audioEnabled) return;
@@ -333,11 +340,27 @@ function playSound(type) {
       sfx.play().catch(() => {});
       return;
     }
+    if (type === 'pot') {
+      const sfx = potAudio.cloneNode();
+      sfx.volume = 0.85;
+      sfx.play().catch(() => {});
+      return;
+    }
   } catch (e) {}
 }
 
     socket.on('connect', () => { myId = socket.id; });
-    socket.on('error_msg', msg => { document.getElementById('errMsg').innerText = msg; });
+    socket.on('error_msg', msg => {
+      document.getElementById('errMsg').innerText = msg;
+      if (!hasJoinedTable) {
+        document.getElementById('gamePanel').style.display = 'none';
+        document.getElementById('lobbyPanel').style.display = 'block';
+      }
+    });
+    // Il server invia questo evento solo al Punto Grosso con punteggio >= 53.
+    socket.on('applause', () => { playSound('win'); });
+    // Il server invia questo evento ogni volta che un giocatore incassa.
+    socket.on('pot_collected', () => { playSound('pot'); });
 
     function toggleRules(show) { document.getElementById('rulesModal').style.display = show ? 'flex' : 'none'; }
 function toggleChat(show) {
@@ -346,16 +369,56 @@ function toggleChat(show) {
   const btn = document.getElementById('chatToggleBtn');
   if (show && btn) { btn.style.background = ''; btn.style.color = ''; btn.innerText = '💬 Chat'; }
 }
-    function joinRoom() {
+    const PLAYER_NAME_STORAGE_KEY = 'laStoppaPlayerName';
+
+    function restoreSavedPlayerName() {
+      try {
+        const savedName = (localStorage.getItem(PLAYER_NAME_STORAGE_KEY) || '').trim();
+        if (!savedName) return;
+        document.getElementById('playerName').value = savedName;
+        document.getElementById('joinBtn').innerText = `Entra come ${savedName}`;
+      } catch (e) {}
+    }
+
+    async function shareGame() {
+      const playerName = document.getElementById('playerName').value.trim() || 'Un amico';
+      const gameUrl = window.location.origin && window.location.origin !== 'null'
+        ? `${window.location.origin}${window.location.pathname}`
+        : window.location.href.split(/[?#]/)[0];
+      const text = `Ragazzi, ${playerName} è già al tavolo de La Stoppa. Entrate da qui: ${gameUrl}`;
+
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: 'La Stoppa', text, url: gameUrl });
+          return;
+        } catch (e) {
+          if (e && e.name === 'AbortError') return;
+        }
+      }
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+    }
+
+    function joinRoom(replaceBot = false) {
       const playerName = document.getElementById('playerName').value.trim() || 'Giocatore';
-      const roomCode = document.getElementById('roomCode').value.trim() || 'TAVOLO1';
       const modeKey = document.getElementById('modeSelect').value;
-      socket.emit('join_room', { roomCode, playerName, modeKey });
+      try { localStorage.setItem(PLAYER_NAME_STORAGE_KEY, playerName); } catch (e) {}
+      document.getElementById('errMsg').innerText = '';
+      socket.emit('join_room', { playerName, modeKey, replaceBot: replaceBot === true });
       document.getElementById('lobbyPanel').style.display = 'none';
       document.getElementById('gamePanel').style.display = 'block';
       playSound('card');
     }
-    function addBot() { socket.emit('add_bot'); playSound('chip'); }
+
+    restoreSavedPlayerName();
+    function addBot() { socket.emit('add_bot'); }
+    function replaceWithBot(playerId, playerName) {
+      if (!confirm(`Sostituire ${playerName} con un Bot? Il Bot continuerà la partita con le sue carte e le sue fiches.`)) return;
+      socket.emit('replace_with_bot', { playerId });
+    }
+    function replaceBotWithHuman(playerId, playerName) {
+      if (!confirm(`Prendere il posto di ${playerName}? Continuerai la partita con le sue carte, le sue fiches e il suo turno.`)) return;
+      socket.emit('replace_bot_with_human', { playerId });
+    }
     function startGame() { socket.emit('start_game'); }
     function betAction(action, amount = 0) { socket.emit('bet_action', { action, amount }); playSound(action === 'fold' ? 'card' : 'chip'); }
     function customRaise() { const val = parseInt(document.getElementById('customRaiseInput')?.value, 10) || 25; betAction('raise', val); }
@@ -542,12 +605,13 @@ function renderPotStacks(potAmount) {
       }
     }
     socket.on('state_update', state => {
+      waitingForBotReplacement = !!state.waitingForBotReplacement;
+      hasJoinedTable = waitingForBotReplacement || state.players.some(p => p.id === myId);
       const logs = state.phaseLogs || new Array();
       const latestLog = logs[logs.length - 1] || '';
       if (latestLog && latestLog !== lastLogText) {
         lastLogText = latestLog;
-        if (latestLog.includes('vince') || latestLog.includes('FA STOPPA') || latestLog.includes('incassa') || latestLog.includes('dichiara')) playSound('win');
-        else if (latestLog.includes('rilancia') || latestLog.includes('chiama')) playSound('chip');
+        if (latestLog.includes('rilancia') || latestLog.includes('chiama')) playSound('chip');
         else if (latestLog.includes('cala ')) playSound('card');
       }
 
@@ -561,12 +625,15 @@ function renderPotStacks(potAmount) {
       }
       renderPotStacks(state.pot);
 
-      document.getElementById('roomBadge').innerText = `Stanza: ${state.code}`;
+      document.getElementById('roomBadge').innerText = 'Tavolo unico';
       document.getElementById('giroBadge').innerText = `Giro ${state.currentGiro}/${state.totalGiri}`;
       document.getElementById('phaseBadge').innerText = state.phase ? state.phase.name : 'In attesa';
       document.getElementById('maxBetBadge').innerText = `Max: ${state.maxBet}`;
       potEl.innerText = state.pot;
-      document.getElementById('lobbyControls').style.display = state.started ? 'none' : 'block';
+      document.getElementById('lobbyControls').style.display = (!state.started && !waitingForBotReplacement) ? 'block' : 'none';
+      const firstHuman = state.players.find(p => !p.isBot && p.connected !== false);
+      document.getElementById('shareBtn').style.display =
+        (!state.started && firstHuman && firstHuman.id === myId) ? '' : 'none';
 
       const myIdx = state.players.findIndex(p => p.id === myId);
       const baseIdx = myIdx >= 0 ? myIdx : 0;
@@ -635,6 +702,8 @@ function renderPotStacks(potAmount) {
           
           <div><strong>${p.name}</strong> ${isDealer ? '<span class="dealer-tag" title="Mazziere">M</span>' : ''}${showTimer ? ` <span class="seat-timer-badge" style="display:inline-block; background:rgba(0,0,0,0.75); border:1.5px solid #ffd54f; color:#ffd54f; padding:1px 7px; border-radius:12px; font-weight:900; font-size:12px; margin-left:5px;">⏱️ 30s</span>` : ''}</div>
           <div style="font-size:13px; margin-top:2px;">Fiches: <strong>${p.fiches}</strong> | Puntata: ${p.betInRound}</div>
+          ${p.connected === false ? `<div style="margin-top:5px;color:#ffcc80;font-size:12px;font-weight:700;">🔌 Disconnesso</div><button class="btn-secondary" style="margin-top:4px;padding:5px 9px;font-size:12px;" onclick="replaceWithBot('${p.id}', '${String(p.name).replace(/'/g, "\\'")}')">🤖 Sostituisci con Bot</button>` : ''}
+          ${waitingForBotReplacement && p.isBot ? `<div style="margin-top:5px;"><button class="btn-secondary" style="padding:6px 10px;font-size:12px;" onclick="replaceBotWithHuman('${p.id}', '${String(p.name).replace(/'/g, "\\'")}')">🙋 Prendi il suo posto</button></div>` : ''}
 <div class="pot-stacks" style="margin:4px auto 2px; min-height:22px; transform:scale(0.8);">${buildChipStacksHTML(p.fiches, 15)}</div>
 
           ${lastPlayerAction ? `<div style="margin-top:4px; background:rgba(255,213,79,0.18); border:1px solid rgba(255,213,79,0.45); color:#fff59d; border-radius:6px; padding:2px 6px; font-size:11px; font-weight:600;">${lastPlayerAction}</div>` : ''}
@@ -657,8 +726,9 @@ function renderPotStacks(potAmount) {
           p.hand.forEach(c => {
             let canPlay = false;
             if (state.step === 'stoppata_play' && isTurn) {
-              if (state.mustPlayTwoAfterAces) canPlay = (c.stoppaRank === 1 || c.stoppaRank === 2);
-              else if (state.currentStoppaRank === 0) canPlay = true;
+              if (state.currentStoppaRank === 0) canPlay = true;
+              else if (state.currentStoppaRank === 1) canPlay = (c.stoppaRank === 1 || c.stoppaRank === 2);
+              else if (state.currentStoppaRank === 2) canPlay = (c.stoppaRank === 2 || c.stoppaRank === 3);
               else canPlay = (c.stoppaRank === state.currentStoppaRank + 1);
             }
             const dimmed = !canPlay && (state.step === 'stoppata_play' && isTurn);
@@ -742,13 +812,12 @@ function renderPotStacks(potAmount) {
           btns.innerHTML = `<button onclick="betAction('check_call')">Chiama (${toCall})</button>${raiseControls}<button class="btn-danger" onclick="betAction('fold')">Passa</button>`;
         }
       } else if (state.step === 'stoppata_play') {
-        if (state.mustPlayTwoAfterAces) {
-          turnInfo.innerText = isMyTurn ? 'Hai calato Assi: cala un altro Asso o il 2 obbligatorio!' : `${state.players[state.turnIndex]?.name} completa gli Assi con il 2...`;
-        } else {
-          turnInfo.innerText = isMyTurn
-            ? (state.currentStoppaRank === 0 ? 'Mano libera! Posa sul mazzetto la carta che preferisci' : `Tocca a te! Cala il ${state.currentStoppaRank + 1} (qualsiasi seme)`)
-            : `Turno di ${state.players[state.turnIndex]?.name}...`;
-        }
+        turnInfo.innerText = isMyTurn
+          ? (state.currentStoppaRank === 0 ? 'Mano libera! Posa sul mazzetto la carta che preferisci'
+            : state.currentStoppaRank === 1 ? 'Tocca a te! Puoi calare un altro Asso oppure il 2'
+            : state.currentStoppaRank === 2 ? 'Tocca a te! Puoi calare un altro 2 oppure il 3'
+            : `Tocca a te! Cala il ${state.currentStoppaRank + 1} (qualsiasi seme)`)
+          : `Turno di ${state.players[state.turnIndex]?.name}...`;
 
         if (state.tableCards && state.tableCards.length > 0) {
           stoppaPile.style.display = 'flex';
@@ -795,6 +864,14 @@ function renderPotStacks(potAmount) {
         nextBtns.innerHTML = `<button onclick="nextPhase()">🔄 RIVINCITA</button><button class="btn-secondary" onclick="openChangeMode()">⚙️ CAMBIA MODALITÀ</button>`;
       }
 
+      if (waitingForBotReplacement) {
+        btns.innerHTML = '';
+        nextBtns.innerHTML = '';
+        stoppaInfo.innerText = state.players.some(p => p.isBot)
+          ? '🙋 Scegli un Bot e premi “Prendi il suo posto”: continuerai con le sue carte, fiches e turno.'
+          : 'Nessun Bot disponibile da sostituire in questo momento.';
+      }
+
       window.activeTurnDeadline = (state.turnDeadline && (state.step === 'betting' || state.step === 'stoppata_play'))
         ? state.turnDeadline
         : null;
@@ -837,7 +914,6 @@ function renderPotStacks(potAmount) {
   row.innerHTML = `<span style="color:#ffd54f; font-weight:bold;">[${time}] ${sender}:</span> ${text.replace(/</g, '&lt;')}`;
   chatBox.appendChild(row);
   chatBox.scrollTop = chatBox.scrollHeight;
-  playSound('chip');
   const modal = document.getElementById('chatModal');
   const btn = document.getElementById('chatToggleBtn');
   if (modal && modal.style.display !== 'flex' && btn) {
