@@ -681,6 +681,18 @@ function checkBotTurn(room, extraDelay = 0) {
     }, delay);
 }
 
+// Il tavolo NON si cancella appena tutti vanno in background: resta vivo
+// 2 ore, così chiunque rientri riprende posto, carte e fiches.
+function scheduleRoomCleanup(room) {
+  if (room.cleanupTimer) clearTimeout(room.cleanupTimer);
+  room.cleanupTimer = setTimeout(() => {
+    if (room.players.some(p => !p.isBot && p.connected !== false)) return;
+    clearRoomTimer(room);
+    delete rooms[room.code];
+  }, 2 * 60 * 60 * 1000);
+  if (room.cleanupTimer.unref) room.cleanupTimer.unref();
+}
+
 io.on('connection', socket => {
   socket.on('join_room', (payload) => {
     // Tavolo unico: eventuali codici inviati da vecchie versioni vengono ignorati.
@@ -706,8 +718,21 @@ io.on('connection', socket => {
       };
     }
     const room = rooms[code];
+    if (room.cleanupTimer) { clearTimeout(room.cleanupTimer); room.cleanupTimer = null; }
     if (!room.waitingHumans) room.waitingHumans = {};
     if (room.players.some(p => p.id === socket.id) || room.waitingHumans[socket.id]) return;
+    // Rientro dopo background/WhatsApp: se lo stesso nome risulta disconnesso,
+    // il nuovo socket riprende quel posto con carte, fiches e turno intatti.
+    const disconnectedSeat = room.players.find(p => !p.isBot && p.connected === false && p.name.toLowerCase() === cleanName.toLowerCase());
+    if (disconnectedSeat) {
+      disconnectedSeat.id = socket.id;
+      disconnectedSeat.connected = true;
+      socket.join(code);
+      socket.roomCode = code;
+      addLog(room, `${disconnectedSeat.name} è rientrato al tavolo.`);
+      broadcastRoom(room);
+      return;
+    }
 
     const hasBot = room.players.some(p => p.isBot);
     const wantsBotSeat = replaceBot === true || room.started || room.players.length >= 4;
@@ -926,31 +951,15 @@ io.on('connection', socket => {
     if (idx === -1) return;
     const player = room.players[idx];
 
-    // A partita iniziata il posto resta occupato: carte, fiches, turno e
-    // mazziere vengono conservati finché un umano rimasto non decide di
-    // sostituire il giocatore disconnesso con un Bot.
-    if (room.started && !player.isBot) {
+    // Il posto resta SEMPRE occupato (lobby o partita iniziata): carte,
+    // fiches, turno e mazziere vengono conservati per il rientro automatico.
+    if (!player.isBot) {
       player.connected = false;
-      addLog(room, `${player.name} si è disconnesso. Un giocatore rimasto può sostituirlo con un Bot per continuare la partita.`);
-      if (room.players.filter(p => !p.isBot && p.connected !== false).length === 0 && Object.keys(room.waitingHumans || {}).length === 0) {
-        clearRoomTimer(room);
-        delete rooms[room.code];
-        return;
-      }
+      addLog(room, `${player.name} si è disconnesso (background). Può rientrare e riprendere il suo posto.`);
+      if (room.players.filter(p => !p.isBot && p.connected !== false).length === 0) scheduleRoomCleanup(room);
       broadcastRoom(room);
       return;
     }
-
-    room.players.splice(idx, 1);
-    addLog(room, `${player.name} ha lasciato il tavolo.`);
-    if (room.players.filter(p => !p.isBot && p.connected !== false).length === 0 && Object.keys(room.waitingHumans || {}).length === 0) {
-      clearRoomTimer(room);
-      delete rooms[room.code];
-      return;
-    }
-    if (room.dealerIndex >= room.players.length) room.dealerIndex = 0;
-    if (room.turnIndex >= room.players.length) room.turnIndex = 0;
-    broadcastRoom(room);
   });
 });
 
