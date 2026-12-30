@@ -939,6 +939,24 @@ io.on('connection', socket => {
     io.to(room.code).emit('chat_message', { sender: sender.name, text: clean, time });
   });
 
+  socket.on('leave_room', () => {
+    const room = rooms[socket.roomCode];
+    if (!room) return;
+    if (room.waitingHumans) delete room.waitingHumans[socket.id];
+    const idx = room.players.findIndex(p => p.id === socket.id && !p.isBot);
+    if (idx !== -1) {
+      const [player] = room.players.splice(idx, 1);
+      addLog(room, `${player.name} ha abbandonato la partita.`);
+      if (room.dealerIndex >= room.players.length) room.dealerIndex = 0;
+      if (room.turnIndex >= room.players.length) room.turnIndex = 0;
+      if (room.started && room.players.length < 2) { room.started = false; room.step = 'lobby'; clearRoomTimer(room); }
+    }
+    socket.leave(room.code);
+    socket.roomCode = null;
+    if (room.players.filter(p => !p.isBot && p.connected !== false).length === 0) scheduleRoomCleanup(room);
+    broadcastRoom(room);
+  });
+
   socket.on('disconnect', () => {
     const room = rooms[socket.roomCode];
     if (!room) return;

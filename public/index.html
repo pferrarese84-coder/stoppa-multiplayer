@@ -214,6 +214,7 @@
     .header-bar { width: 100%; padding: 2px 8px; margin-bottom: 0; }
     .header-bar h1 { font-size: 12px; margin: 0; white-space: nowrap; }
     .header-bar button { padding: 4px 8px; font-size: 11px; min-height: 28px; margin: 1px; }
+    #abandonBtn { padding: 3px 7px !important; font-size: 10px !important; min-height: 24px !important; border-radius: 7px; }
     #lobbyPanel { padding: 10px 14px; margin-bottom: 0; max-height: calc(100dvh - 34px); overflow-y: auto; }
     #lobbyPanel h2 { font-size: 18px; margin: 4px 0; }
     #gamePanel.panel { padding: 0 4px; margin: 0 auto; width: 100%; }
@@ -273,6 +274,32 @@
     .seat-south .seat-head { min-width: 210px; }
     .seat-south .seat-status { min-width: 120px; }
     .log-box { max-height: 34dvh; }
+
+    /* Fine partita e animazioni compatti su cellulare */
+    .podium-list { min-width: 0; width: min(340px, 92%); max-height: 34dvh; overflow-y: auto; padding: 5px 10px; margin: 2px auto; border-radius: 9px; }
+    .podium-row { padding: 2px 0; font-size: 12px; gap: 8px; white-space: nowrap; }
+    #turnInfo .podium-list + * { margin-top: 2px; }
+    body[data-step="match_end"] #potText, body[data-step="match_end"] #potStacks, body[data-step="match_end"] #stoppaPile, body[data-step="match_end"] #pileLabel { display: none !important; }
+    .flying-chip { width: 26px; height: 26px; }
+    .flying-chip::before { inset: 5px; }
+    .flying-chip span { font-size: 9px; }
+    .pot-chip { width: 26px; height: 26px; font-size: 9px; border-width: 2px; }
+    #potStacks { min-height: 28px !important; }
+    .seat-south .nap-card { width: min(44px, calc((100vw - 64px) / 10)) !important; height: min(67px, calc((100vw - 64px) / 10 * 1.52)) !important; }
+    .felt-table { overflow: hidden; }
+
+    /* Griglia vera da cellulare: niente sovrapposizioni né tagli ai bordi */
+    .room-arena {
+      grid-template-areas: ". north ." "west table east" ". south ." !important;
+      grid-template-columns: clamp(150px, 20vw, 190px) minmax(0, 1fr) clamp(150px, 20vw, 190px) !important;
+      grid-template-rows: auto minmax(0, 1fr) auto !important;
+      width: 100%; max-width: 100vw; box-sizing: border-box;
+    }
+    .seat-box { max-width: 100% !important; box-sizing: border-box; padding: 5px 7px; }
+    .seat-north .seat-box { width: min(300px, 100%); }
+    .seat-south .seat-box { width: min(580px, 100%); }
+    .seat-west, .seat-east { align-self: center; }
+    .felt-table { min-height: 0 !important; height: 100%; box-sizing: border-box; }
   }
   </style>
 </head>
@@ -289,6 +316,7 @@
       <button class="btn-dark" id="chatToggleBtn" onclick="toggleChat(true)">💬 Chat</button>
       <button class="btn-dark" id="soundBtn" onclick="toggleSound()">🔊 Audio ON</button>
       <button class="btn-dark" onclick="toggleRules(true)">? Regole</button>
+      <button class="btn-danger" id="abandonBtn" onclick="abandonMatch()" style="display:none;">🚪 Esci</button>
     </div>
   </div>
   <div class="panel" id="lobbyPanel" style="max-width:520px; text-align:center;">
@@ -539,6 +567,15 @@ function toggleChat(show) {
       socket.emit('replace_bot_with_human', { playerId });
     }
     function startGame() { socket.emit('start_game'); }
+    function abandonMatch() {
+      if (!confirm('Abbandonare la partita? Lascerai il tavolo e non rientrerai automaticamente.')) return;
+      socket.emit('leave_room');
+      joinedPayload = null; hasJoinedTable = false;
+      try { localStorage.removeItem(RESUME_STORAGE_KEY); } catch (e) {}
+      document.getElementById('gamePanel').style.display = 'none';
+      document.getElementById('lobbyPanel').style.display = 'block';
+      document.getElementById('abandonBtn').style.display = 'none';
+    }
     function betAction(action, amount = 0) { socket.emit('bet_action', { action, amount }); playSound(action === 'fold' ? 'card' : 'chip'); }
     function customRaise() { const val = parseInt(document.getElementById('customRaiseInput')?.value, 10) || 25; betAction('raise', val); }
     function nextPhase() { socket.emit('next_phase'); }
@@ -763,6 +800,7 @@ function renderPotStacks(potAmount) {
       document.body.dataset.phaseType = (state.phase && state.phase.type) || '';
       waitingForBotReplacement = !!state.waitingForBotReplacement;
       hasJoinedTable = waitingForBotReplacement || state.players.some(p => p.id === myId);
+      document.getElementById('abandonBtn').style.display = hasJoinedTable ? '' : 'none';
       const logs = state.phaseLogs || new Array();
       const latestLog = logs[logs.length - 1] || '';
       if (latestLog && latestLog !== lastLogText) {
