@@ -76,8 +76,8 @@
     .seat-avatar { width: 34px; height: 34px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; color: #fff; border: 2px solid rgba(255,255,255,0.7); text-shadow: 0 1px 2px rgba(0,0,0,0.5); }
     .seat-name { font-weight: 800; font-size: 15px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 110px; }
     .seat-sub { font-size: 11px; opacity: 0.8; line-height: 1.1; }
-    .seat-chips { margin-left: auto; text-align: right; font-weight: 800; color: #ffd54f; font-size: 16px; line-height: 1.05; }
-    .seat-chips small { display: block; color: #fff; opacity: 0.75; font-weight: 600; font-size: 10px; }
+    .seat-chips { margin-left: auto; flex: 0 0 auto; white-space: nowrap; text-align: right; font-weight: 800; color: #ffd54f; font-size: 16px; line-height: 1.05; }
+    .seat-chips small { display: block; white-space: nowrap; color: #fff; opacity: 0.75; font-weight: 600; font-size: 10px; }
     .dealer-badge { position: absolute; top: -9px; right: -9px; width: 24px; height: 24px; border-radius: 50%; background: #fff; color: #b71c1c; font-weight: 900; display: flex; align-items: center; justify-content: center; border: 2px solid #b71c1c; font-size: 13px; z-index: 3; box-shadow: 0 2px 6px rgba(0,0,0,0.5); }
     .seat-status { display: flex; align-items: center; gap: 6px; margin-top: 11px; min-height: 24px; }
     .action-pill {
@@ -180,11 +180,6 @@
     font-size: 17px; font-weight: 900; color: #ffd54f; text-shadow: 0 2px 5px rgba(0,0,0,0.85);
     will-change: transform, opacity;
   }
-    .dealer-hand {
-      position: fixed; width: 64px; z-index: 9996; pointer-events: none;
-      transform-origin: 50% 88%; filter: drop-shadow(0 8px 10px rgba(0,0,0,0.55));
-      transition: transform 0.3s ease, opacity 0.35s ease; will-change: transform, opacity;
-    }
     .confetti-piece {
       position: fixed; width: 10px; height: 14px; top: -20px; z-index: 9997; pointer-events: none;
       background: #ffd54f; border-radius: 2px; animation: confettiFall 2.5s linear forwards;
@@ -239,6 +234,9 @@
     #potText { font-size: 17px !important; margin: 0 !important; line-height: 1.1; }
     #potStacks, .pot-stacks { display: flex !important; min-height: 24px; margin-top: 2px; gap: 7px; }
     .pot-stacks .chip-disc { width: 26px; height: 8px; margin-top: -5px; }
+    #potStacks { min-height: 38px !important; align-items: center; }
+    .pot-chip { width: 34px; height: 34px; margin-left: -8px; border-radius: 50%; display:flex; align-items:center; justify-content:center; color:#fff; font-size:11px; font-weight:900; border:3px dashed rgba(255,255,255,.9); box-shadow:0 3px 6px rgba(0,0,0,.65); text-shadow:0 1px 2px #000; }
+    .pot-chip:first-child { margin-left:0; }
     body[data-step="stoppata_play"] #potStacks { display: none !important; }
     #turnInfo { font-size: 12px !important; margin: 1px 0 !important; line-height: 1.15; }
     #stoppaInfo { font-size: 11px !important; margin: 0 !important; }
@@ -247,19 +245,6 @@
       padding: 6px 12px !important; font-size: 13px !important; min-height: 36px; margin: 0;
     }
     #nextPhaseControls { margin-top: 3px !important; }
-    .dealer-hand { width: 52px; }
-    .stoppa-pile { width: 64px; height: 92px; margin: 2px auto 0; }
-    .stoppa-pile .nap-card, .pile-under { width: 56px !important; height: 86px !important; border-radius: 5px; }
-    #pileLabel { font-size: 10px !important; margin-top: 1px !important; }
-    body[data-step="stoppata_play"] #potText { display: none; }
-    .seat-box { padding: 4px 6px; border-radius: 9px; font-size: 11px; max-width: 100%; line-height: 1.15; }
-    .seat-box > div { margin-top: 2px !important; font-size: 11px !important; }
-    .seat-north .seat-box { max-width: 240px; }
-    .seat-south .seat-box {
-      max-width: min(98vw, 880px); padding: 4px 8px;
-      display: flex; flex-wrap: wrap; justify-content: center; align-items: center;
-      column-gap: 12px; row-gap: 2px;
-    }
     .seat-south .seat-box > div { margin-top: 0 !important; }
     .seat-south .cards-row { flex-basis: 100%; order: 10; gap: 4px; margin-top: 2px; flex-wrap: nowrap; }
     .seat-north .nap-card, .seat-west .nap-card, .seat-east .nap-card {
@@ -398,6 +383,7 @@
     let myId = null;
     let waitingForBotReplacement = false;
     let hasJoinedTable = false;
+    let joinedPayload = null;
     let audioEnabled = true;
     let lastLogText = '';
     let lastPotVal = 0;
@@ -459,7 +445,16 @@ function playSound(type) {
   } catch (e) {}
 }
 
-    socket.on('connect', () => { myId = socket.id; });
+    socket.on('connect', () => {
+      myId = socket.id;
+      // Rientro automatico dopo WhatsApp/background: il telefono può chiudere
+      // la connessione e Socket.IO ne crea una nuova con un altro id.
+      if (joinedPayload) socket.emit('join_room', joinedPayload);
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && !socket.connected) socket.connect();
+    });
+    window.addEventListener('pageshow', () => { if (!socket.connected) socket.connect(); });
     socket.on('error_msg', msg => {
       document.getElementById('errMsg').innerText = msg;
       if (!hasJoinedTable) {
@@ -480,6 +475,7 @@ function toggleChat(show) {
   if (show && btn) { btn.style.background = ''; btn.style.color = ''; btn.innerText = '💬 Chat'; }
 }
     const PLAYER_NAME_STORAGE_KEY = 'laStoppaPlayerName';
+    const RESUME_STORAGE_KEY = 'laStoppaResume';
 
     function restoreSavedPlayerName() {
       try {
@@ -513,13 +509,26 @@ function toggleChat(show) {
       const modeKey = document.getElementById('modeSelect').value;
       try { localStorage.setItem(PLAYER_NAME_STORAGE_KEY, playerName); } catch (e) {}
       document.getElementById('errMsg').innerText = '';
-      socket.emit('join_room', { playerName, modeKey, replaceBot: replaceBot === true });
+      joinedPayload = { playerName, modeKey, replaceBot: replaceBot === true };
+      try { localStorage.setItem(RESUME_STORAGE_KEY, JSON.stringify({ ...joinedPayload, ts: Date.now() })); } catch (e) {}
+      socket.emit('join_room', joinedPayload);
       document.getElementById('lobbyPanel').style.display = 'none';
       document.getElementById('gamePanel').style.display = 'block';
       playSound('card');
     }
 
     restoreSavedPlayerName();
+    // Ripresa SEMPRE automatica: anche se il telefono chiude/ricarica la pagina
+    // in background, al ritorno rientriamo al tavolo con lo stesso nome.
+    try {
+      const savedResume = JSON.parse(localStorage.getItem(RESUME_STORAGE_KEY) || 'null');
+      if (savedResume && savedResume.playerName && Date.now() - savedResume.ts < 2 * 60 * 60 * 1000) {
+        joinedPayload = { playerName: savedResume.playerName, modeKey: savedResume.modeKey || '4', replaceBot: savedResume.replaceBot === true };
+        document.getElementById('lobbyPanel').style.display = 'none';
+        document.getElementById('gamePanel').style.display = 'block';
+        if (socket.connected) socket.emit('join_room', joinedPayload);
+      }
+    } catch (e) {}
     function addBot() { socket.emit('add_bot'); }
     function replaceWithBot(playerId, playerName) {
       if (!confirm(`Sostituire ${playerName} con un Bot? Il Bot continuerà la partita con le sue carte e le sue fiches.`)) return;
@@ -568,34 +577,19 @@ function toggleChat(show) {
       return el;
     }
 
-    function buildChipStacksHTML(amount, maxChips = 24) {
+    function buildChipStacksHTML(amount, maxChips = 10) {
   if (!amount || amount <= 0) return '';
   const denoms = [
-    { val: 100, bg: 'linear-gradient(135deg, #455a64, #102027)', border: '#ffd54f' },
-    { val: 50,  bg: 'linear-gradient(135deg, #43a047, #1b5e20)', border: '#c8e6c9' },
-    { val: 20,  bg: 'linear-gradient(135deg, #1e88e5, #0d47a1)', border: '#bbdefb' },
-    { val: 5,   bg: 'linear-gradient(135deg, #e53935, #b71c1c)', border: '#ffcdd2' }
+    { val: 100, bg: 'radial-gradient(circle at 35% 30%, #546e7a, #102027 72%)' },
+    { val: 50,  bg: 'radial-gradient(circle at 35% 30%, #66bb6a, #1b5e20 72%)' },
+    { val: 20,  bg: 'radial-gradient(circle at 35% 30%, #42a5f5, #0d47a1 72%)' },
+    { val: 5,   bg: 'radial-gradient(circle at 35% 30%, #ef5350, #b71c1c 72%)' }
   ];
-  let rem = amount;
-  const chips = new Array();
-  for (const d of denoms) {
-    const count = Math.floor(rem / d.val);
-    rem %= d.val;
-    for (let i = 0; i < count && chips.length < maxChips; i++) {
-      chips.push(d);
-    }
-  }
-  if (chips.length === 0) chips.push(denoms[3]);
-
-  const cols = chips.length <= 5 ? 1 : (chips.length <= 12 ? 2 : 3);
-  const discsInCol = Math.ceil(chips.length / cols);
-  let html = '';
-  for (let c = 0; c < cols; c++) {
-    const slice = chips.slice(c * discsInCol, (c + 1) * discsInCol);
-    const discsHtml = slice.map(s => `<div class="chip-disc" style="background:${s.bg};border-color:${s.border};"></div>`).join('');
-    html += `<div class="chip-column">${discsHtml}</div>`;
-  }
-  return html;
+  let rem = amount; const chips = [];
+  for (const d of denoms) { const count = Math.floor(rem / d.val); rem %= d.val; for (let i=0;i<count && chips.length<maxChips;i++) chips.push(d); }
+  if (!chips.length) chips.push(denoms[3]);
+  // Fiches tonde e ben visibili che RESTANO sul tavolo finché il piatto non viene incassato.
+  return chips.map(d => `<div class="pot-chip" style="background:${d.bg}">${d.val}</div>`).join('');
 }
 
 function renderPotStacks(potAmount) {
@@ -610,24 +604,6 @@ function renderPotStacks(potAmount) {
       const startX = dRect.left + dRect.width / 2 - 27;
       const startY = dRect.top + dRect.height / 2 - 44;
 
-      // Mano discreta del mazziere: compare davanti al suo riquadro,
-      // si gira verso chi riceve a ogni lancio e sparisce a fine distribuzione.
-      const dealerCx = dRect.left + dRect.width / 2;
-      const dealerCy = dRect.top + dRect.height / 2;
-      const toCenterX = window.innerWidth / 2 - dealerCx;
-      const toCenterY = window.innerHeight / 2 - dealerCy;
-      const toCenterLen = Math.hypot(toCenterX, toCenterY) || 1;
-      const handX = dealerCx + (toCenterX / toCenterLen) * 44;
-      const handY = dealerCy + (toCenterY / toCenterLen) * 44;
-      const hand = document.createElement('img');
-      hand.src = '/mano-mazziere.png';
-      hand.className = 'dealer-hand';
-      hand.alt = '';
-      hand.style.left = `${handX - 32}px`;
-      hand.style.top = `${handY - 58}px`;
-      hand.style.opacity = '0';
-      document.body.appendChild(hand);
-      requestAnimationFrame(() => { hand.style.opacity = '1'; });
 
       const sequence = new Array();
       for (let round = 0; round < cardsPerPlayer; round++) {
@@ -644,13 +620,6 @@ function renderPotStacks(potAmount) {
           const endX = tRect.left + tRect.width / 2 - 27;
           const endY = tRect.top + tRect.height / 2 - 44;
 
-          // La mano si gira verso il destinatario e fa il colpetto di polso.
-          const throwAngle = Math.atan2((tRect.top + tRect.height / 2) - handY, (tRect.left + tRect.width / 2) - handX) * 180 / Math.PI + 90;
-          hand.animate([
-            { transform: `rotate(${throwAngle - 7}deg) translateY(3px)` },
-            { transform: `rotate(${throwAngle + 5}deg) translateY(-8px)`, offset: 0.45 },
-            { transform: `rotate(${throwAngle}deg) translateY(0)` }
-          ], { duration: 420, easing: 'ease-out', fill: 'forwards' });
 
           const card = document.createElement('div');
           card.className = 'flying-card';
@@ -682,8 +651,6 @@ function renderPotStacks(potAmount) {
       });
 
       setTimeout(() => {
-        hand.style.opacity = '0';
-        setTimeout(() => hand.remove(), 380);
         onComplete();
       }, sequence.length * 520 + 800);
     }
